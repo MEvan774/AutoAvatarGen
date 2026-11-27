@@ -500,6 +500,12 @@ public class GraphCard : ContentCard
             // The value at the bar's end, its capitals centred on the bar.
             bool inside = placement.Inside[i];
             values[i].fontSize = valueSize;
+            // A value inside its bar is drawn on the bar's fill; one past the
+            // bar's end, on the layer. (Both are white in Classic. On the first
+            // Hand-drawn take a black value sat unseen in the black bar.)
+            Color valueColor = inside ? CardLook.OnFill(TextColor) : TextColor;
+            valueColor.a = values[i].color.a;
+            values[i].color = valueColor;
             float lineH = values[i].GetPreferredValues(100000f, 100000f).y;
             valueFromBarEnd[i] = inside ? -padIn - widths[i] : gap;
             CardTypography.PlaceBox(values[i], barLeft + fractions[i] * placement.Track + valueFromBarEnd[i],

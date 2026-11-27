@@ -127,6 +127,7 @@ public static partial class TtsPipelineSelfTests
             log.AreEqual(col, c.InkOr(col), $"Classic keeps a text / line colour {col}");
             log.AreEqual(col, c.AccentOr(col), $"Classic keeps an accent {col}");
             log.AreEqual(col, c.Highlight(col), $"Classic keeps a highlighter {col}");
+            log.AreEqual(col, c.OnFillOr(col), $"Classic keeps the colour of text on a bar {col}");
             log.AreEqual(col, c.Layer(col), $"Classic keeps a full-screen layer {col}");
         }
         foreach (float alpha in new[] { 0f, 0.5f, 0.83f, 0.87f, 1f })
@@ -457,6 +458,15 @@ public static partial class TtsPipelineSelfTests
                     widths[i] = graph.Bar(i).rectTransform.sizeDelta.x;
                 }
                 log.IsTrue(all, "Graph: every bar is drawn on the first frame (no stagger)");
+                // A value inside its bar must read on the bar: paper on the accent
+                // and on ink (on the first take it was ink on the ink bar).
+                for (int i = 0; i < graph.PointCount; i++)
+                {
+                    Color value = graph.PointValue(i).color, bar = graph.Bar(i).color;
+                    bool reads = Mathf.Abs(value.r - bar.r) + Mathf.Abs(value.g - bar.g) + Mathf.Abs(value.b - bar.b) > 0.5f;
+                    log.IsTrue(!graph.ValueInside(i) || reads, $"Graph: value {i + 1} can be read inside its bar");
+                    log.IsTrue(graph.ValueInside(i) || (value.r < 0.1f && value.g < 0.1f && value.b < 0.1f), $"Graph: value {i + 1} past its bar's end is in ink on the page");
+                }
                 for (int f = 0; f < 60; f++) graph.Advance(1f / 30f);
                 bool still = true;
                 for (int i = 0; i < graph.PointCount; i++) still &= Mathf.Abs(graph.Bar(i).rectTransform.sizeDelta.x - widths[i]) < 0.01f;

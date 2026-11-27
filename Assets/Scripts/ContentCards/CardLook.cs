@@ -23,6 +23,8 @@ public static class CardLook
     public static Color Ink(Color classic) => Style.InkOr(classic);
     /// <summary>The accent.</summary>
     public static Color Accent(Color classic) => Style.AccentOr(classic);
+    /// <summary>Text drawn ON a filled bar or block, e.g. a value inside its bar.</summary>
+    public static Color OnFill(Color classic) => Style.OnFillOr(classic);
     /// <summary>A highlighter's colour.</summary>
     public static Color Highlight(Color classic) => Style.Highlight(classic);
     /// <summary>A shadow's or a shade's colour (no alpha where nothing casts one).</summary>

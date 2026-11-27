@@ -165,6 +165,8 @@ namespace MugsTech.Style
         public Color InkOr(Color classic) => PaintLook ? Ink : classic;
         /// <summary>The accent.</summary>
         public Color AccentOr(Color classic) => PaintLook ? Accent : classic;
+        /// <summary>Text drawn ON a filled bar or block (a value inside its bar): Classic's, or the paper colour — it reads on the accent and on ink alike.</summary>
+        public Color OnFillOr(Color classic) => PaintLook ? Paper : classic;
         /// <summary>A highlighter's colour: Classic's, or the accent, see-through.</summary>
         public Color Highlight(Color classic) => PaintLook ? new Color(Accent.r, Accent.g, Accent.b, PaintHighlightAlpha) : classic;
         /// <summary>The layer a full-screen card lays over the scene: Classic's dim colour, or the page.</summary>
