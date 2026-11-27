@@ -178,6 +178,10 @@ namespace MugsTech.Background
         public static IAnimatedBackground ResolveActiveBackground(
             BackgroundMoodController synthwavePreferred = null)
         {
+            // A Video style with a flat page shows no backdrop: a {Mood} has
+            // nothing to change (Record still logs it — "no mood target").
+            if (MugsTech.Style.VideoStyle.Active.FlatPage) return null;
+
             if (LoadStyle() == Style.LateNightDesk)
                 return FindLateNightTarget();
             if (LoadStyle() == Style.NightCityBokeh)

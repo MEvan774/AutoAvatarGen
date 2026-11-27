@@ -307,6 +307,9 @@ public partial class MainMenuController
         FolderRow(window, "Video output", recordingOutputInput, recordingOutputBrowseButton,
             "Blank = the recorder's default folder", "Finished recordings are saved here.");
 
+        // The Hand-drawn Video style's own fields (MainMenuController.HandDrawn.cs).
+        BuildHandDrawnSettings(window);
+
         var divider = UITheme.NewRect("Divider", window).gameObject.AddComponent<Image>();
         divider.color = UITheme.Divider;
         UITheme.Size(divider, height: 1f);

@@ -175,6 +175,8 @@ public partial class MainMenuController : MonoBehaviour
         WireSoundRows();
         EnsureStageControls();
         WireStageRows();
+        EnsureHandDrawnControls();
+        WireHandDrawnRows();
         EnsureBackgroundStyleControls();
         WireBackgroundStyleRow();
         EnsureOutputLibrary();
@@ -793,6 +795,7 @@ public partial class MainMenuController : MonoBehaviour
         if (mediaRootInput != null) OnMediaRootChanged(mediaRootInput.text);
         if (recordingOutputInput != null) OnRecordingOutputChanged(recordingOutputInput.text);
         if (musicFolderInput != null) OnMusicFolderChanged(musicFolderInput.text);
+        FlushHandDrawnFields();
     }
 
     void OnQuitClicked()

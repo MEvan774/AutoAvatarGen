@@ -17,13 +17,14 @@ public static class ContentCardUIBuilder
     private static readonly Color BrandCoral = new Color(0xE8 / 255f, 0x5D / 255f, 0x4A / 255f, 1f);
 
     /// <summary>Decorative accent, themed per active backdrop.</summary>
-    public static Color AccentColor => BackdropPalette.CardAccent(BrandCoral);
+    public static Color AccentColor => CardLook.Accent(BackdropPalette.CardAccent(BrandCoral));
     public static Color AccentColor40 { get { Color c = AccentColor; c.a = 0.4f; return c; } }
 
     // Semantic stat colors — NOT themed: up must stay green and down must stay
     // red-ish no matter which backdrop is active.
-    public static readonly Color PositiveGreen = new Color(0x4C / 255f, 0xAF / 255f, 0x50 / 255f, 1f);
-    public static readonly Color NegativeRed   = new Color(0xE8 / 255f, 0x5D / 255f, 0x4A / 255f, 1f);
+    // (A Video style with one accent draws "up" in ink and "down" in the accent.)
+    public static Color PositiveGreen => CardLook.Ink(new Color(0x4C / 255f, 0xAF / 255f, 0x50 / 255f, 1f));
+    public static Color NegativeRed   => CardLook.Accent(new Color(0xE8 / 255f, 0x5D / 255f, 0x4A / 255f, 1f));
 
     // Dark text colors for light backgrounds (office-paper look)
     private static readonly Color DarkPrimary   = new Color(0.12f, 0.12f, 0.14f, 1f);    // ~#1F1F24 charcoal
@@ -102,7 +103,8 @@ public static class ContentCardUIBuilder
     public const float ShadowOffsetYPx = 6f;
     public const int   ShadowBlurPx    = 12;
     public const float ShadowSpreadPx  = -1f;
-    public static readonly Color ShadowColor = new Color(0f, 0f, 0f, 0.30f);
+    // (Its alpha is 0 in a Video style where nothing casts a shadow.)
+    public static Color ShadowColor => CardLook.Shadow(new Color(0f, 0f, 0f, 0.30f));
 
     /// <summary>
     /// How far the shadow Image's rect extends past the element it sits under,
@@ -195,16 +197,19 @@ public static class ContentCardUIBuilder
 
         if (preset != null)
         {
-            img.sprite = StyleSpriteFactory.GetRoundedRect(Mathf.RoundToInt(preset.cornerRadiusPx));
+            img.sprite = CardLook.Shape(Mathf.RoundToInt(preset.cornerRadiusPx));
             img.type = Image.Type.Sliced;
             Color c = BackdropPalette.CardPaper(preset.cardBackgroundColor);
             c.a = preset.opacity;
-            img.color = c;
+            img.color = CardLook.Paper(c);
         }
         else
         {
-            img.color = BackgroundColor;
+            img.color = CardLook.Paper(BackgroundColor);
         }
+
+        // The take's Video style may outline its cards (nothing in Classic).
+        CardLook.Outline(rt);
         return img;
     }
 

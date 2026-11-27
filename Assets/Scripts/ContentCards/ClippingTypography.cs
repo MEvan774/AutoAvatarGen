@@ -82,7 +82,7 @@ public static class ClippingTypography
     /// panel colour, opaque — it covers the presenter like a ,bigCenter headline.</summary>
     public static Color Backdrop
     {
-        get { Color c = ContentCardUIBuilder.BackgroundColor; c.a = 1f; return c; }
+        get { Color c = MugsTech.Style.VideoStyle.Active.Layer(ContentCardUIBuilder.BackgroundColor); c.a = 1f; return c; }
     }
 
     /// <summary>The shade laid over a covered sheet (its alpha: <see cref="DimForDepth"/>).</summary>

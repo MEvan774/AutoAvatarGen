@@ -106,7 +106,9 @@ public class ContentZoneController : MonoBehaviour
     /// Versus and the other dimmed cards leave him visible behind them.)
     /// </summary>
     public bool ActiveCardCoversPresenter =>
-        activeCard != null && (activeCardType == ContentCardType.BigCenter || activeCardType == ContentCardType.Clipping);
+        activeCard != null && (activeCardType == ContentCardType.BigCenter || activeCardType == ContentCardType.Clipping ||
+                               // (In a Video style that puts full-screen cards on an opaque page, each of them hides him.)
+                               (CardLook.LayerCovers && IsFeatureCard(activeCardType)));
 
     /// <summary>
     /// Mugs left the frame (or came back): from now on side cards open in the

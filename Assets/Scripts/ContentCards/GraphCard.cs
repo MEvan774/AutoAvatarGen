@@ -45,13 +45,14 @@ public class GraphCard : ContentCard
     public const string AxisNoteText = "AXIS DOES NOT START AT ZERO";
 
     public static Color Slate => CompareCard.Slate;
-    static readonly Color TextColor = Color.white;
-    static readonly Color AxisLabelColor = new Color(1f, 1f, 1f, 0.90f);
-    static readonly Color SourceColor = new Color(1f, 1f, 1f, 0.72f);
+    // White on Classic's dim; ink on the page in a style that puts the card on one.
+    static Color TextColor => CardLook.OnLayer(Color.white);
+    static Color AxisLabelColor => CardLook.OnLayer(new Color(1f, 1f, 1f, 0.90f));
+    static Color SourceColor => CardLook.OnLayer(new Color(1f, 1f, 1f, 0.72f));
     /// <summary>The line chart's baseline: a light neutral from Slate.</summary>
     public static Color AxisColor
     {
-        get { Color c = Color.Lerp(Slate, Color.white, 0.5f); c.a = 0.9f; return c; }
+        get { Color c = Color.Lerp(Slate, Color.white, 0.5f); c.a = 0.9f; return CardLook.OnLayer(c); }
     }
 
     private Image dim;
@@ -152,7 +153,7 @@ public class GraphCard : ContentCard
         dimEnvelope = NewDimEnvelope();
 
         // Full-screen dim — first child, so it renders behind everything.
-        dim = ContentCardUIBuilder.CreateImage(rectTransform, "Dim", new Color(0f, 0f, 0f, 0f));
+        dim = ContentCardUIBuilder.CreateImage(rectTransform, "Dim", CardLook.LayerClear);
         ContentCardUIBuilder.SetStretch(dim.rectTransform, 0f, 0f, 0f, 0f);
 
         content = ContentCardUIBuilder.CreateChild(rectTransform, "Content");
@@ -224,7 +225,7 @@ public class GraphCard : ContentCard
         {
             // The first point is the story's subject (Compare's value A).
             Image bar = ContentCardUIBuilder.CreateImage(chart, "Bar " + (i + 1), i == 0 ? accent : Slate);
-            bar.sprite = StyleSpriteFactory.GetRoundedRect(Mathf.RoundToInt(GraphMath.BarRadiusPx));
+            bar.sprite = CardLook.Shape(Mathf.RoundToInt(GraphMath.BarRadiusPx));
             bar.type = Image.Type.Sliced;
             TopLeft(bar.rectTransform);
             bars.Add(bar);
@@ -292,7 +293,7 @@ public class GraphCard : ContentCard
         for (int i = 0; i < n; i++)
         {
             Image sw = ContentCardUIBuilder.CreateImage(chart, "Swatch " + (i + 1), Color.white);
-            sw.sprite = StyleSpriteFactory.GetRoundedRect(Mathf.RoundToInt(GraphMath.ShareSwatchRadiusPx));
+            sw.sprite = CardLook.Shape(Mathf.RoundToInt(GraphMath.ShareSwatchRadiusPx));
             sw.type = Image.Type.Sliced;
             TopLeft(sw.rectTransform);
             swatches.Add(sw);

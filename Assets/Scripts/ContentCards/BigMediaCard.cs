@@ -125,6 +125,9 @@ public class BigMediaCard : ContentCard
 
     protected override void BuildUI()
     {
+        // (A Video style that puts full-screen cards on a page: the page, behind the slots.)
+        CardLook.Page(rectTransform);
+
         // Pre-build the slots; Initialize() decides how many to activate
         // based on the number of '+'-separated names in the tag. The timed form
         // only ever uses the first MAX_LOGOS; a logo run may fill all eight.
@@ -571,7 +574,7 @@ public class BigMediaCard : ContentCard
         for (int k = 0; k < 2; k++)
         {
             Image bar = ContentCardUIBuilder.CreateImage(slotContainers[i], k == 0 ? "StrikeA" : "StrikeB", red);
-            bar.sprite = MugsTech.Style.StyleSpriteFactory.GetRoundedRect(6);
+            bar.sprite = CardLook.Shape(6);
             bar.type = Image.Type.Sliced;
             RectTransform st = bar.rectTransform;
             st.anchorMin = st.anchorMax = new Vector2(0.5f, 0.5f);

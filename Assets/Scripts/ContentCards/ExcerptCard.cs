@@ -240,6 +240,14 @@ public class ExcerptCard : ContentCard, IMarkable
     // mark (wiped from when it was made). Only the newest keeps the full
     // colour; the others carry the pale tint. Spans are written in passage
     // order; one that runs into the span before it starts where that one ends.
+    // The inspector's highlight colour (hex, no #) at its final alpha.
+    private Color ClassicHighlight()
+    {
+        Color c = ColorUtility.TryParseHtmlString("#" + highlightColorRGB, out Color parsed) ? parsed : Color.red;
+        c.a = Mathf.Clamp(highlightFinalAlpha, 0, 255) / 255f;
+        return c;
+    }
+
     private void ComposeHighlight()
     {
         if (highlightLayer == null || fullText == null) return;
@@ -272,8 +280,12 @@ public class ExcerptCard : ContentCard, IMarkable
             int to = Mathf.Min(start + shown, fullText.Length);
             if (to <= from) continue;
             sb.Append(fullText, cursor, from - cursor);
-            int alpha = Mathf.Clamp(Mathf.RoundToInt(highlightFinalAlpha * strength), 0, 255);
-            sb.Append(ShownGlyphs).Append("<mark=#").Append(highlightColorRGB).Append(alpha.ToString("X2")).Append('>');
+            // Classic's own colour and alpha — or the take's Video style's highlighter.
+            Color32 ink = CardLook.Highlight(ClassicHighlight());
+            int alpha = Mathf.Clamp(Mathf.RoundToInt(ink.a * strength), 0, 255);
+            sb.Append(ShownGlyphs).Append("<mark=#")
+              .Append(ink.r.ToString("X2")).Append(ink.g.ToString("X2")).Append(ink.b.ToString("X2"))
+              .Append(alpha.ToString("X2")).Append('>');
             sb.Append(fullText, from, to - from);
             sb.Append("</mark>").Append(HiddenGlyphs);
             cursor = to;

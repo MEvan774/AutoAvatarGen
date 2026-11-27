@@ -88,7 +88,7 @@ public class BigTextCard : ContentCard
         dimEnvelope = NewDimEnvelope();
 
         // Full-screen dim — first child, so it renders behind the text.
-        dim = ContentCardUIBuilder.CreateImage(rectTransform, "Dim", new Color(0f, 0f, 0f, 0f));
+        dim = ContentCardUIBuilder.CreateImage(rectTransform, "Dim", CardLook.LayerClear);
         ContentCardUIBuilder.SetStretch(dim.rectTransform, 0f, 0f, 0f, 0f);
 
         linesRoot = ContentCardUIBuilder.CreateChild(rectTransform, "Lines");
@@ -599,7 +599,7 @@ public class BigTextCard : ContentCard
                 int radius = Mathf.Max(0, Mathf.RoundToInt(VisualsRuntimeApplier.BigText.BackgroundCornerRadius));
                 if (radius > 0)
                 {
-                    bg.sprite = StyleSpriteFactory.GetRoundedRect(radius);
+                    bg.sprite = CardLook.Shape(radius);
                     bg.type = Image.Type.Sliced;
                 }
                 else

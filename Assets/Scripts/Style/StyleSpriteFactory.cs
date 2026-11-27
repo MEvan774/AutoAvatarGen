@@ -28,6 +28,36 @@ namespace MugsTech.Style
         // Rounded rectangle (9-sliced)
         // -------------------------------------------------------------------
 
+        private static readonly Dictionary<int, Sprite> s_OutlineCache = new Dictionary<int, Sprite>();
+
+        /// <summary>
+        /// A white square whose 9-slice border is <paramref name="thicknessPx"/>
+        /// wide. On a Sliced Image with fillCenter off it draws a hard-edged
+        /// frame of that thickness just inside the rect — a solid outline
+        /// (Paint's rectangle tool), tinted by the Image's colour.
+        /// </summary>
+        public static Sprite GetOutline(int thicknessPx)
+        {
+            thicknessPx = Mathf.Clamp(thicknessPx, 1, 32);
+            if (s_OutlineCache.TryGetValue(thicknessPx, out Sprite cached) && cached != null)
+                return cached;
+
+            int size = thicknessPx * 2 + 4;
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Point;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            Color[] pixels = new Color[size * size];
+            for (int i = 0; i < pixels.Length; i++) pixels[i] = Color.white;
+            tex.SetPixels(pixels);
+            tex.Apply();
+
+            Sprite spr = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f, 0,
+                SpriteMeshType.FullRect, new Vector4(thicknessPx, thicknessPx, thicknessPx, thicknessPx));
+            spr.name = $"Outline_{thicknessPx}";
+            s_OutlineCache[thicknessPx] = spr;
+            return spr;
+        }
+
         /// <summary>
         /// Returns a 9-sliced white rounded-rect sprite with the given corner radius.
         /// Subsequent calls with the same radius return the cached sprite.

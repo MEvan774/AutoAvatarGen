@@ -95,6 +95,76 @@ namespace MugsTech.Style
         /// </summary>
         public bool PlaysMotionSounds { get; }
 
+        // ---- Look -----------------------------------------------------------------------
+        // Every look question takes Classic's own value and gives it back
+        // unchanged in Classic ("…Or(classic)"), so a card written for Classic
+        // keeps its colours, shapes and shadows to the last digit.
+
+        /// <summary>
+        /// True when the backdrop is one flat page (<see cref="PageColor"/>):
+        /// no animated backdrop is switched on, and a {Mood:…} has nothing to
+        /// change (it is still logged).
+        /// </summary>
+        public bool FlatPage { get; private set; }
+
+        /// <summary>The page: the flat backdrop, and what a full-screen card lays over the scene.</summary>
+        public Color PageColor { get; private set; }
+
+        /// <summary>
+        /// True when cards are drawn like Paint's shape tools: a flat fill, a
+        /// solid outline, square corners, no texture, one accent colour.
+        /// </summary>
+        public bool PaintLook { get; private set; }
+
+        /// <summary>Outlines, text and every second colour of the paint look.</summary>
+        public Color Ink { get; private set; }
+        /// <summary>A card's fill in the paint look.</summary>
+        public Color Paper { get; private set; }
+        /// <summary>The paint look's one accent.</summary>
+        public Color Accent { get; private set; }
+
+        /// <summary>A card's outline, in 1080p pixels (0 = none).</summary>
+        public float OutlinePx { get; private set; }
+        /// <summary>The outline around an article or X-post screenshot, in 1080p pixels (0 = none).</summary>
+        public float ScreenshotOutlinePx { get; private set; }
+        /// <summary>How much of the frame a full-frame article takes (1 = edge to edge; less = a sheet on the page, so its outline shows).</summary>
+        public float ArticleFrameShare { get; private set; }
+
+        /// <summary>True when cards, images and the presenter cast their soft shadows.</summary>
+        public bool CastsShadows { get; private set; }
+        /// <summary>True when what he stands in front of ({Position:…,Over}) dims.</summary>
+        public bool HandoverDims { get; private set; }
+
+        /// <summary>True when captions may show (their main-menu switch still decides).</summary>
+        public bool ShowsCaptions { get; private set; }
+        /// <summary>True when the on-screen chapter title may show (its switch still decides). The chapter MARKERS are logged either way.</summary>
+        public bool ShowsChapterTitles { get; private set; }
+        /// <summary>True when the {Echo:…} headline may show (its switch still decides).</summary>
+        public bool ShowsEcho { get; private set; }
+
+        /// <summary>A font file (.ttf / .otf) for card text; empty = the cards' own font. The cards' own fonts stay behind it as the fallback for any glyph it lacks.</summary>
+        public string FontFile { get; private set; }
+
+        /// <summary>A corner radius: Classic's, or square in the paint look.</summary>
+        public int CornerRadius(int classic) => PaintLook ? 0 : classic;
+        /// <summary>A shadow's colour: Classic's, or the same with no alpha where nothing casts a shadow.</summary>
+        public Color Shadow(Color classic) => CastsShadows ? classic : new Color(classic.r, classic.g, classic.b, 0f);
+        /// <summary>A card's fill.</summary>
+        public Color PaperOr(Color classic) => PaintLook ? Paper : classic;
+        /// <summary>Text, a rule, a second bar — anything that isn't the accent.</summary>
+        public Color InkOr(Color classic) => PaintLook ? Ink : classic;
+        /// <summary>The accent.</summary>
+        public Color AccentOr(Color classic) => PaintLook ? Accent : classic;
+        /// <summary>A highlighter's colour: Classic's, or the accent, see-through.</summary>
+        public Color Highlight(Color classic) => PaintLook ? new Color(Accent.r, Accent.g, Accent.b, PaintHighlightAlpha) : classic;
+        /// <summary>The layer a full-screen card lays over the scene: Classic's dim colour, or the page.</summary>
+        public Color Layer(Color classic) => PaintLook ? new Color(PageColor.r, PageColor.g, PageColor.b, classic.a) : classic;
+        /// <summary>…and how opaque it is: Classic's dim, or fully (the scene is not seen through the page).</summary>
+        public float LayerAlpha(float classic) => PaintLook ? 1f : classic;
+
+        /// <summary>The paint look's highlighter: the accent at this alpha, so the words under it stay readable.</summary>
+        public const float PaintHighlightAlpha = 0.35f;
+
         public VideoStyleProfile(VideoStyleId id, string name, string label, bool animates)
         {
             Id = id;
@@ -111,7 +181,65 @@ namespace MugsTech.Style
             MediaPushesIn = animates;
             ScrollsInSteps = !animates;
             PlaysMotionSounds = animates;
+
+            // Classic's look: nothing is asked to change.
+            FlatPage = false;
+            PageColor = Color.white;
+            PaintLook = false;
+            Ink = Color.black;
+            Paper = Color.white;
+            Accent = Color.red;
+            OutlinePx = 0f;
+            ScreenshotOutlinePx = 0f;
+            ArticleFrameShare = 1f;
+            CastsShadows = true;
+            HandoverDims = true;
+            ShowsCaptions = true;
+            ShowsChapterTitles = true;
+            ShowsEcho = true;
+            FontFile = "";
         }
+
+        /// <summary>The hand-drawn look on top of this profile's motion: a flat off-white page, white cards with a black outline, one red.</summary>
+        public VideoStyleProfile WithPaintLook()
+        {
+            var p = (VideoStyleProfile)MemberwiseClone();
+            p.FlatPage = true;
+            p.PageColor = DefaultPageColor;
+            p.PaintLook = true;
+            p.Ink = Color.black;
+            p.Paper = Color.white;
+            p.Accent = DefaultAccent;
+            p.OutlinePx = 4f;
+            p.ScreenshotOutlinePx = 3f;
+            p.ArticleFrameShare = 0.90f;
+            p.CastsShadows = false;
+            p.HandoverDims = false;
+            p.ShowsCaptions = false;
+            p.ShowsChapterTitles = false;
+            p.ShowsEcho = false;
+            return p;
+        }
+
+        /// <summary>
+        /// This profile with the creator's own choices (Settings ▸ Hand-drawn
+        /// style): a page colour, an accent, a font file. Null / empty keeps
+        /// the profile's own. Only a profile with the paint look takes them.
+        /// </summary>
+        public VideoStyleProfile With(Color? pageColor = null, Color? accent = null, string fontFile = null)
+        {
+            if (!PaintLook) return this;
+            var p = (VideoStyleProfile)MemberwiseClone();
+            if (pageColor.HasValue) p.PageColor = new Color(pageColor.Value.r, pageColor.Value.g, pageColor.Value.b, 1f);
+            if (accent.HasValue) p.Accent = new Color(accent.Value.r, accent.Value.g, accent.Value.b, 1f);
+            if (!string.IsNullOrWhiteSpace(fontFile)) p.FontFile = fontFile.Trim();
+            return p;
+        }
+
+        /// <summary>The hand-drawn page when none is chosen: an off-white, a touch warm (#FBF9F4).</summary>
+        public static readonly Color DefaultPageColor = new Color(0xFB / 255f, 0xF9 / 255f, 0xF4 / 255f, 1f);
+        /// <summary>The hand-drawn accent when none is chosen: Paint's red (#ED1C24).</summary>
+        public static readonly Color DefaultAccent = new Color(0xED / 255f, 0x1C / 255f, 0x24 / 255f, 1f);
 
         public override string ToString() => Label;
     }
@@ -135,7 +263,45 @@ namespace MugsTech.Style
             new VideoStyleProfile(VideoStyleId.Classic, "classic", "Classic", animates: true);
 
         public static readonly VideoStyleProfile HandDrawn =
-            new VideoStyleProfile(VideoStyleId.HandDrawn, "handdrawn", "Hand-drawn", animates: false);
+            new VideoStyleProfile(VideoStyleId.HandDrawn, "handdrawn", "Hand-drawn", animates: false).WithPaintLook();
+
+        // Hand-drawn's own fields (Settings ▸ Hand-drawn style). Absent / empty = the style's defaults.
+        public const string PageColorPrefKey = "AutoAvatarGen.HandDrawn.PageColor";   // "#RRGGBB"
+        public const string AccentPrefKey    = "AutoAvatarGen.HandDrawn.Accent";      // "#RRGGBB"
+        public const string FontFilePrefKey  = "AutoAvatarGen.HandDrawn.FontFile";    // a .ttf / .otf path
+
+        /// <summary>Reads "#RRGGBB" or "RRGGBB" (any case). False for anything else — the caller keeps its default.</summary>
+        public static bool TryParseHex(string text, out Color color)
+        {
+            color = Color.black;
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            string s = text.Trim();
+            if (s.StartsWith("#")) s = s.Substring(1);
+            if (s.Length != 6) return false;
+            int value = 0;
+            foreach (char ch in s)
+            {
+                int d = ch >= '0' && ch <= '9' ? ch - '0'
+                      : ch >= 'a' && ch <= 'f' ? ch - 'a' + 10
+                      : ch >= 'A' && ch <= 'F' ? ch - 'A' + 10 : -1;
+                if (d < 0) return false;
+                value = value * 16 + d;
+            }
+            color = new Color(((value >> 16) & 0xFF) / 255f, ((value >> 8) & 0xFF) / 255f, (value & 0xFF) / 255f, 1f);
+            return true;
+        }
+
+        /// <summary>A colour as "#RRGGBB".</summary>
+        public static string ToHex(Color c) =>
+            $"#{Mathf.RoundToInt(Mathf.Clamp01(c.r) * 255f):X2}{Mathf.RoundToInt(Mathf.Clamp01(c.g) * 255f):X2}{Mathf.RoundToInt(Mathf.Clamp01(c.b) * 255f):X2}";
+
+        /// <summary>The Hand-drawn profile with the saved page colour, accent and font file.</summary>
+        static VideoStyleProfile HandDrawnAsSaved()
+        {
+            Color? page = TryParseHex(PlayerPrefs.GetString(PageColorPrefKey, ""), out Color pc) ? pc : (Color?)null;
+            Color? accent = TryParseHex(PlayerPrefs.GetString(AccentPrefKey, ""), out Color ac) ? ac : (Color?)null;
+            return HandDrawn.With(page, accent, PlayerPrefs.GetString(FontFilePrefKey, ""));
+        }
 
         public static VideoStyleProfile Of(VideoStyleId id) => id == VideoStyleId.HandDrawn ? HandDrawn : Classic;
 
@@ -181,21 +347,28 @@ namespace MugsTech.Style
         /// <summary>What a take started now would be made in.</summary>
         public static VideoStyleId Requested => Pick(PlayerPrefs.GetInt(PrefKey, 0), RunOverride);
 
-        /// <summary>The profile of the take in progress (Classic until one has begun).</summary>
+        /// <summary>The profile of the take in progress — Classic before the first take and between takes (the menus are never restyled).</summary>
         public static VideoStyleProfile Active { get; private set; } = Classic;
 
+        // What the last take was made in, for the report (the take is over by then).
+        static VideoStyleProfile lastTake;
+
         /// <summary>True once a take has begun in this process.</summary>
-        public static bool TakeBegun { get; private set; }
+        public static bool TakeBegun => lastTake != null;
 
         /// <summary>A new take: its style is decided here, once, for the whole take.</summary>
         public static VideoStyleProfile BeginTake()
         {
-            Active = Of(Requested);
-            TakeBegun = true;
+            Active = lastTake = Requested == VideoStyleId.HandDrawn ? HandDrawnAsSaved() : Classic;
             Debug.Log($"[Style] Video style: {Active.Label}" +
-                      (RunOverride.HasValue ? " (--auto-style, this run only)" : " (main menu)"));
+                      (RunOverride.HasValue ? " (--auto-style, this run only)" : " (main menu)") +
+                      (Active.PaintLook ? $" — page {ToHex(Active.PageColor)}, accent {ToHex(Active.Accent)}" +
+                                          (Active.FontFile.Length > 0 ? $", font '{Active.FontFile}'" : ", the cards' own font") : ""));
             return Active;
         }
+
+        /// <summary>The take is over (the recording scene is left): nothing outside a take is styled.</summary>
+        public static void EndTake() => Active = Classic;
 
         /// <summary>
         /// For the self-tests and previews only: <paramref name="profile"/> is
@@ -212,14 +385,14 @@ namespace MugsTech.Style
         }
 
         /// <summary>The result JSON's "videoStyle": the take's style, or — when the run never got to a take — the one it asked for.</summary>
-        public static string ReportName => (TakeBegun ? Active : Of(Requested)).Name;
+        public static string ReportName => (lastTake ?? Of(Requested)).Name;
 
         // Play pressed again without a domain reload: nothing carries over.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetForPlay()
         {
             Active = Classic;
-            TakeBegun = false;
+            lastTake = null;
             RunOverride = null;
         }
 
@@ -227,6 +400,10 @@ namespace MugsTech.Style
         // RecordingSession.Begin runs before that scene's objects wake, so the
         // saved choice is taken here.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        static void ResolveAtStart() => Active = Of(Requested);
+        static void ResolveAtStart()
+        {
+            if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == RecordingSession.RecordingSceneName)
+                Active = Requested == VideoStyleId.HandDrawn ? HandDrawnAsSaved() : Classic;
+        }
     }
 }

@@ -88,6 +88,9 @@ public class BigImageCard : ContentCard
 
     protected override void BuildUI()
     {
+        // (A Video style that puts full-screen cards on a page: the page, behind everything.)
+        CardLook.Page(rectTransform);
+
         // Soft drop shadow behind the image box (created first so it renders
         // behind). Same anchors as the image; its offsets are the image's grown
         // by the blur padding and shifted down, so the blurred edge falls just

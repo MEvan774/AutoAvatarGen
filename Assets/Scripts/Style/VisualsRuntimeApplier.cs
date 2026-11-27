@@ -133,6 +133,10 @@ namespace MugsTech.Style
                 ApplyAvatarSpritesFromWorkingPrefs();
             }
 
+            // The take's Video style has the last word on the cards' look: one
+            // with its own look replaces what the preset set just above.
+            ApplyVideoStyleLook();
+
             // Bg video and music are intentionally not strictly preset-bound:
             // even without an active named save, a path/playlist picked in
             // the visuals menu should apply at recording time.
@@ -209,6 +213,54 @@ namespace MugsTech.Style
             {
                 Debug.Log("[BgVideoDiag]   no path to write; PresetPathPrefKey stays cleared.");
             }
+        }
+
+        /// <summary>
+        /// A Video style with its own card look (Hand-drawn's paint look), put
+        /// on through the same override slots a visuals preset uses — so every
+        /// card that honours a preset honours the style: ink text, BigText
+        /// without outline, shadow or plate, a big headline on a flat page
+        /// without pattern or vignette, and the style's font file in front of
+        /// the cards' own fonts. Classic: nothing here runs.
+        /// </summary>
+        static void ApplyVideoStyleLook()
+        {
+            VideoStyleProfile style = VideoStyle.Active;
+            if (!style.PaintLook) return;
+            if (SceneManager.GetActiveScene().name != RecordingSession.RecordingSceneName) return;
+
+            CardTextColorOverride = style.Ink;
+
+            BigText.TextColor         = style.Ink;
+            BigText.OutlineColor      = style.Ink;
+            BigText.OutlineWidth      = 0f;
+            BigText.ShadowEnabled     = false;
+            BigText.BackgroundEnabled = false;
+
+            BigHeadlineLook headline = BigHeadlineLook.Legacy;
+            headline.BackgroundColor = style.PageColor;
+            headline.PatternEnabled  = false;
+            headline.HeadlineColor   = style.Ink;
+            headline.SourceColor     = style.Ink;
+            headline.OutlineEnabled  = false;
+            headline.ShadowEnabled   = false;
+            headline.VignetteEnabled = false;
+            headline.Font            = BigHeadline.Look.Font;   // the preset's headline font, if it chose one
+            BigHeadline.Look = headline;
+
+            // The style's own font file, with the cards' fonts behind it for any
+            // glyph it lacks. None set (or unreadable): the cards keep their font.
+            TMP_FontAsset styleFont = VideoStyleFont.For(style.FontFile);
+            if (styleFont != null)
+            {
+                CardFontOverride = styleFont;
+                headline.Font = styleFont;
+                BigHeadline.Look = headline;
+            }
+
+            Debug.Log($"[Style] {style.Label} look applied: ink text, flat page {VideoStyle.ToHex(style.PageColor)}, " +
+                      $"accent {VideoStyle.ToHex(style.Accent)}, " +
+                      (styleFont != null ? $"font '{styleFont.name}'." : "the cards' own font."));
         }
 
         static void ApplyBigTextStyle(VisualsSaveFile save)

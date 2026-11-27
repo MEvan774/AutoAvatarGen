@@ -78,6 +78,14 @@ public class ChapterTitleController : MonoBehaviour
             Debug.Log("[Chapter] chapter titles are off (main menu) — none shown.");
             return null;
         }
+        // A Video style without the on-screen title. (The {Timestamp} markers
+        // themselves are logged by MediaPresentationSystem.TrackTimestampsByTime,
+        // which never asks: the YouTube chapters come from them in every style.)
+        if (!MugsTech.Style.VideoStyle.Active.ShowsChapterTitles)
+        {
+            Debug.Log("[Chapter] chapter titles are off in this Video style — none shown (the markers are still logged).");
+            return null;
+        }
         if (mps == null || mps.mediaCanvas == null)
         {
             Debug.LogWarning("[Chapter] no media canvas — chapter titles can't be drawn.");

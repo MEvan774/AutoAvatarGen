@@ -53,21 +53,24 @@ public static class DocumentTypography
     public const float StampUnderTextAlpha = 0.55f;
 
     // ---- Colours ----------------------------------------------------------------------
-    public static readonly Color Paper       = Hex(0xF6, 0xF1, 0xE4);
-    public static readonly Color HeaderStrip = Hex(0xEC, 0xE4, 0xCF);
-    public static readonly Color HeaderRule  = Hex(0xD3, 0xC8, 0xAD);
-    public static readonly Color HeaderInk   = Hex(0x6B, 0x60, 0x4E);
-    public static readonly Color Ink         = Hex(0x23, 0x20, 0x1A);
-    public static readonly Color Marker      = new Color(1f, 0.886f, 0.26f, 0.80f); // highlighter yellow
+    // Classic's paper look, asked through CardLook: a Video style with its own
+    // look answers with its paper, its ink and its highlighter instead.
+    public static Color Paper       => CardLook.Paper(Hex(0xF6, 0xF1, 0xE4));
+    public static Color HeaderStrip => CardLook.Paper(Hex(0xEC, 0xE4, 0xCF));
+    public static Color HeaderRule  => CardLook.Ink(Hex(0xD3, 0xC8, 0xAD));
+    public static Color HeaderInk   => CardLook.Ink(Hex(0x6B, 0x60, 0x4E));
+    public static Color Ink         => CardLook.Ink(Hex(0x23, 0x20, 0x1A));
+    public static Color Marker      => CardLook.Highlight(new Color(1f, 0.886f, 0.26f, 0.80f)); // highlighter yellow
 
     public static Color StampColor(DocumentStamp s)
     {
         switch (s)
         {
-            case DocumentStamp.Allegation: return Hex(0xC6, 0x28, 0x28); // red
-            case DocumentStamp.Filing:     return Hex(0x1F, 0x4E, 0x9E); // blue
-            case DocumentStamp.Ruling:     return Hex(0x2E, 0x7D, 0x32); // green
-            case DocumentStamp.Report:     return Hex(0x5F, 0x63, 0x68); // grey
+            // (One accent in a one-accent Video style: every stamp is in it, the grey one in ink.)
+            case DocumentStamp.Allegation: return CardLook.Accent(Hex(0xC6, 0x28, 0x28)); // red
+            case DocumentStamp.Filing:     return CardLook.Accent(Hex(0x1F, 0x4E, 0x9E)); // blue
+            case DocumentStamp.Ruling:     return CardLook.Accent(Hex(0x2E, 0x7D, 0x32)); // green
+            case DocumentStamp.Report:     return CardLook.Ink(Hex(0x5F, 0x63, 0x68));    // grey
             default:                       return Color.clear;
         }
     }

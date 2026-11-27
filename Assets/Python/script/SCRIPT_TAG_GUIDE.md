@@ -844,6 +844,14 @@ The whole video is made in one **Video style**, chosen in the app's main menu (*
 | a page that scrolls (an `article_…` capture, a tall `x_post_…`, `,Scroll`) | glides down | goes down in **page-down cuts** — a jump of at most 0.8 of the frame's height, at the moments the glide would be that far |
 | idle sway, idle camera drift | on (their switches) | off |
 
+What Hand-drawn looks like, for the same tags:
+
+- **The page.** One flat off-white page instead of the animated backdrop. `{Mood:…}` changes nothing (it is harmless to leave in).
+- **Cards** are drawn like Paint's shape tools: a white box with a solid black outline, square corners, no shadow. One accent — red — and everything else in black: the second bar of a `Compare`, the other series of a `Graph`, older `Timeline` nodes, an up arrow on a `Stat` (a down arrow is red). A highlighter is the red, see-through.
+- **Full-screen cards sit on the page**, not over a dimmed scene: `BigText`, `BigImage`, `BigMedia`, `Versus`, a `,bigCenter` headline, `Clipping`, a `,Wide` `Timeline`, `Graph` and a `{Pop}` phrase. Mugs is not seen behind them. `{Position:…,Over}` still puts him in front; nothing dims.
+- **Images**: no shadow. An `article_…` capture is a sheet on the page (90 % of the frame, thin black outline) that starts on its top and pages down; an `x_post_…` is shown whole with the same outline.
+- **No automatic layer**: no captions, no on-screen chapter title, no `{Echo}` (the tag is harmless). `{Timestamp:"…"}` still makes the YouTube chapters.
+
 - **The one-second rule goes away.** *"Don't close a beat within a second of a move"* (§4 *Character position*) is about waiting for him to land. In Hand-drawn nothing waits, so a card opened on the same word as a `{Position:…}` is up on that frame.
 - **Sounds**: the sound of a tag itself (a card, a BigText line, a clipping) plays in both styles. The sounds that belong to a *move* — the stage's whoosh and pop, a Stat's count-up clicks — are not heard in Hand-drawn: there is no move to carry them.
 - The render report (`--auto-script` result JSON) says which style a take was made in: `"videoStyle": "classic"` or `"handdrawn"`.

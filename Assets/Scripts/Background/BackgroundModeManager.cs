@@ -115,6 +115,11 @@ namespace MugsTech.Background
         {
             Mode mode = LoadMode();
 
+            // A Video style with a flat page (Normal mode only — a chroma or
+            // alpha plate still wins): none of the animated backdrops is
+            // switched on, and one flat plate takes their place.
+            bool flat = FlatPageWanted(mode);
+
             // The GreenScreenBackground plane is the chroma-key backdrop (the
             // camera clear colour doesn't survive this scene's post-camera, so a
             // real Image is what actually shows green). It runs in ALL modes so
@@ -129,20 +134,21 @@ namespace MugsTech.Background
             // BackgroundStyleManager (default Synthwave — original behavior).
             var style = BackgroundStyleManager.LoadStyle();
             bool swPresent = ToggleSynthwaveBackground(
-                mode == Mode.Normal && style == BackgroundStyleManager.Style.Synthwave);
+                mode == Mode.Normal && !flat && style == BackgroundStyleManager.Style.Synthwave);
 
             // The LateNightDesk / NightCityBokeh rigs ship in no scene —
             // they're created on demand, but only in backdrop-swapping scenes
             // (those hosting the synthwave object), so the main menu keeps
             // its own decorations.
             ToggleLateNightDeskBackground(
-                mode == Mode.Normal && style == BackgroundStyleManager.Style.LateNightDesk,
+                mode == Mode.Normal && !flat && style == BackgroundStyleManager.Style.LateNightDesk,
                 allowCreate: swPresent);
             ToggleNightCityBokehBackground(
-                mode == Mode.Normal && style == BackgroundStyleManager.Style.NightCityBokeh,
+                mode == Mode.Normal && !flat && style == BackgroundStyleManager.Style.NightCityBokeh,
                 allowCreate: swPresent);
             ToggleVioletDoodlesBackground(
-                mode == Mode.Normal && style == BackgroundStyleManager.Style.VioletDoodles);
+                mode == Mode.Normal && !flat && style == BackgroundStyleManager.Style.VioletDoodles);
+            TogglePagePlate(flat && swPresent);
 
             // Scenes without a SynthwaveBackground object (the main menu) keep
             // their own decorations in Normal mode — only the recording scene
@@ -170,7 +176,7 @@ namespace MugsTech.Background
             // scene silently froze decorative shapes in the menu and in
             // background-sandbox scenes whenever a chroma mode was saved.
             int floating = 0, blooms = 0;
-            if (mode != Mode.Normal && swPresent)
+            if ((mode != Mode.Normal || flat) && swPresent)   // (a flat page has no sparkle either)
             {
                 floating = DisableComponentsOfType<FloatingShape>();
                 blooms   = DisableComponentsOfType<UIBloom>();
@@ -184,7 +190,7 @@ namespace MugsTech.Background
                       $"{floating} floating-shape(s), " +
                       $"{blooms} UI bloom(s), " +
                       $"greenscreen-bg={(mode == Mode.GreenScreen ? "ON" : "OFF")}, " +
-                      $"style={style}.");
+                      (flat ? "style=flat page (Video style)." : $"style={style}."));
 
             // Second pass on the next frame — VisualsRuntimeApplier and
             // BackgroundVideoOverride also subscribe to sceneLoaded; if one of
@@ -206,21 +212,23 @@ namespace MugsTech.Background
             for (int i = 0; i < 5; i++) yield return null;
 
             Mode mode = LoadMode();
+            bool flat = FlatPageWanted(mode);
 
             // Re-assert every backdrop state in case anything toggled them
             // between our first pass and now.
             ToggleGreenScreenBackground(mode == Mode.GreenScreen);
             var style = BackgroundStyleManager.LoadStyle();
             bool swPresent = ToggleSynthwaveBackground(
-                mode == Mode.Normal && style == BackgroundStyleManager.Style.Synthwave);
+                mode == Mode.Normal && !flat && style == BackgroundStyleManager.Style.Synthwave);
             ToggleLateNightDeskBackground(
-                mode == Mode.Normal && style == BackgroundStyleManager.Style.LateNightDesk,
+                mode == Mode.Normal && !flat && style == BackgroundStyleManager.Style.LateNightDesk,
                 allowCreate: swPresent);
             ToggleNightCityBokehBackground(
-                mode == Mode.Normal && style == BackgroundStyleManager.Style.NightCityBokeh,
+                mode == Mode.Normal && !flat && style == BackgroundStyleManager.Style.NightCityBokeh,
                 allowCreate: swPresent);
             ToggleVioletDoodlesBackground(
-                mode == Mode.Normal && style == BackgroundStyleManager.Style.VioletDoodles);
+                mode == Mode.Normal && !flat && style == BackgroundStyleManager.Style.VioletDoodles);
+            TogglePagePlate(flat && swPresent);
 
             // Mirror ApplyToActiveScene: in Normal mode only scenes hosting
             // the synthwave object retire the mp4 backdrop.
@@ -231,6 +239,53 @@ namespace MugsTech.Background
             {
                 Debug.Log($"[BackgroundModeManager] Deferred re-disable caught {panels} re-enabled panel(s).");
             }
+        }
+
+        /// <summary>The flat page's GameObject (built at runtime beside the green-screen plate).</summary>
+        public const string PageObjectName = "VideoStylePage";
+
+        // The take's Video style asks for one flat page instead of a backdrop.
+        static bool FlatPageWanted(Mode mode) => mode == Mode.Normal && MugsTech.Style.VideoStyle.Active.FlatPage;
+
+        // The flat page: a full-frame UI Image at the very back, built beside
+        // the green-screen plate and laid out like it — the same kind of
+        // object, for the same reason (the camera's clear colour doesn't
+        // survive this scene's post-camera, so a real Image is what shows).
+        static void TogglePagePlate(bool shouldBeActive)
+        {
+            GameObject page = FindInActiveScene(PageObjectName);
+            if (!shouldBeActive)
+            {
+                if (page != null && page.activeSelf) page.SetActive(false);
+                return;
+            }
+
+            if (page == null)
+            {
+                GameObject green = FindInActiveScene(GreenScreenObjectName);
+                RectTransform like = green != null ? green.transform as RectTransform : null;
+                if (like == null)
+                {
+                    Debug.LogWarning($"[BackgroundModeManager] The Video style wants a flat page, but this scene has no " +
+                                     $"'{GreenScreenObjectName}' plate to build it beside — no page is shown.");
+                    return;
+                }
+                page = new GameObject(PageObjectName, typeof(RectTransform), typeof(UnityEngine.UI.Image));
+                var rt = (RectTransform)page.transform;
+                rt.SetParent(like.parent, false);
+                rt.anchorMin = like.anchorMin;
+                rt.anchorMax = like.anchorMax;
+                rt.pivot = like.pivot;
+                rt.anchoredPosition = like.anchoredPosition;
+                rt.sizeDelta = like.sizeDelta;
+                rt.localRotation = like.localRotation;
+                rt.localScale = like.localScale;
+                page.GetComponent<UnityEngine.UI.Image>().raycastTarget = false;
+            }
+
+            page.GetComponent<UnityEngine.UI.Image>().color = MugsTech.Style.VideoStyle.Active.PageColor;
+            ForceBehindEverything(page);
+            if (!page.activeSelf) page.SetActive(true);
         }
 
         // Walks the active scene's root hierarchy (including inactive

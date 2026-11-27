@@ -31,7 +31,11 @@ public static partial class TtsPipelineSelfTests
         Style_PageDownCuts(log);
         Style_LayersOpenAtOnce(log);
         Style_ClippingLiesOnThePileAtOnce(log);
+        Style_HandDrawnLook(log);
+        Style_HexColours(log);
         Style_Engine_CardsAreWholeOnTheirFrame(log);
+        Style_Engine_PaintLook(log);
+        Style_Engine_FontFallsBackToTheCardFont(log);
     }
 
     // PlayerPref 0 or absent = Classic, 1 = Hand-drawn; --auto-style wins for
@@ -103,6 +107,88 @@ public static partial class TtsPipelineSelfTests
 
         // A pile left alone is Classic's pile.
         log.IsTrue(new ClippingTypography.Pile().Animated, "Classic: a fresh clipping pile animates");
+
+        // The look: every "…Or(classic)" question gives Classic's own value back.
+        log.IsTrue(!c.FlatPage, "Classic: the animated backdrop, not a flat page");
+        log.IsTrue(!c.PaintLook, "Classic: not the paint look");
+        foreach (int radius in new[] { 0, 6, 10, 18, 64 })
+            log.AreEqual(radius, c.CornerRadius(radius), $"Classic keeps a {radius} px corner");
+        var colours = new[]
+        {
+            new Color(0.1f, 0.2f, 0.3f, 0.4f), new Color(0f, 0f, 0f, 0.30f), new Color(1f, 0.886f, 0.26f, 0.80f),
+            new Color(0x64 / 255f, 0x74 / 255f, 0x8B / 255f, 1f), Color.white, new Color(0f, 0f, 0f, 0f),
+        };
+        foreach (Color col in colours)
+        {
+            log.AreEqual(col, c.Shadow(col), $"Classic keeps a shadow {col}");
+            log.AreEqual(col, c.PaperOr(col), $"Classic keeps a card fill {col}");
+            log.AreEqual(col, c.InkOr(col), $"Classic keeps a text / line colour {col}");
+            log.AreEqual(col, c.AccentOr(col), $"Classic keeps an accent {col}");
+            log.AreEqual(col, c.Highlight(col), $"Classic keeps a highlighter {col}");
+            log.AreEqual(col, c.Layer(col), $"Classic keeps a full-screen layer {col}");
+        }
+        foreach (float alpha in new[] { 0f, 0.5f, 0.83f, 0.87f, 1f })
+            log.AreEqual(alpha, c.LayerAlpha(alpha), $"Classic keeps a dim of {alpha}");
+        log.AreEqual(0f, c.OutlinePx, "Classic: cards have no outline");
+        log.AreEqual(0f, c.ScreenshotOutlinePx, "Classic: screenshots have no outline");
+        log.AreEqual(1f, c.ArticleFrameShare, "Classic: an article fills the frame edge to edge");
+        log.IsTrue(c.CastsShadows, "Classic: shadows are cast");
+        log.IsTrue(c.HandoverDims, "Classic: what he stands in front of dims");
+        log.IsTrue(c.ShowsCaptions && c.ShowsChapterTitles && c.ShowsEcho, "Classic: captions, chapter titles and the Echo follow their own switches");
+        log.AreEqual("", c.FontFile, "Classic: no style font");
+        log.IsTrue(ReferenceEquals(c, c.With(Color.red, Color.blue, "/some/font.ttf")), "Classic takes none of Hand-drawn's fields");
+    }
+
+    // The hand-drawn look: a flat off-white page, white cards with a black outline, square, no shadow, one red.
+    static void Style_HandDrawnLook(Log log)
+    {
+        VideoStyleProfile h = VideoStyle.HandDrawn;
+        log.IsTrue(h.FlatPage, "Hand-drawn: one flat page for a backdrop");
+        log.IsTrue(h.PaintLook, "Hand-drawn: the paint look");
+        log.AreEqual("#FBF9F4", VideoStyle.ToHex(h.PageColor), "the default page is off-white");
+        log.AreEqual("#ED1C24", VideoStyle.ToHex(h.Accent), "the default accent is Paint's red");
+        log.AreEqual("#FFFFFF", VideoStyle.ToHex(h.Paper), "cards are filled white");
+        log.AreEqual("#000000", VideoStyle.ToHex(h.Ink), "outlines and text are black");
+        foreach (int radius in new[] { 6, 10, 18, 64 })
+            log.AreEqual(0, h.CornerRadius(radius), $"a {radius} px corner is square");
+        log.AreEqual(0f, h.Shadow(new Color(0f, 0f, 0f, 0.30f)).a, "no shadow is cast");
+        log.IsTrue(!h.CastsShadows, "…none anywhere");
+        log.AreEqual(h.Paper, h.PaperOr(new Color(0.96f, 0.95f, 0.89f, 0.9f)), "cream paper becomes opaque white");
+        log.AreEqual(h.Ink, h.InkOr(new Color(0x64 / 255f, 0x74 / 255f, 0x8B / 255f, 1f)), "the slate second colour becomes ink");
+        log.AreEqual(h.Accent, h.AccentOr(new Color(0x7B / 255f, 0x5C / 255f, 0xE5 / 255f, 1f)), "any backdrop's accent becomes the one red");
+        Color hl = h.Highlight(new Color(1f, 0.886f, 0.26f, 0.80f));
+        log.IsTrue(hl.r == h.Accent.r && hl.g == h.Accent.g && hl.b == h.Accent.b && hl.a < 0.5f && hl.a > 0.1f,
+            "the highlighter is the accent, see-through enough to read the words under it");
+        Color layer = h.Layer(new Color(0f, 0f, 0f, 0f));
+        log.IsTrue(layer.r == h.PageColor.r && layer.g == h.PageColor.g && layer.b == h.PageColor.b && layer.a == 0f,
+            "the layer under a full-screen card is the page (its alpha is the card's to set)");
+        log.AreEqual(1f, h.LayerAlpha(0.83f), "…and opaque: the scene is not seen through it");
+        log.IsTrue(h.OutlinePx >= 2f && h.OutlinePx <= 8f, $"cards have a solid outline ({h.OutlinePx} px)");
+        log.IsTrue(h.ScreenshotOutlinePx > 0f && h.ScreenshotOutlinePx <= h.OutlinePx, "screenshots have a thinner one");
+        log.IsTrue(h.ArticleFrameShare < 1f && h.ArticleFrameShare >= 0.8f, "an article is a sheet on the page, not edge to edge");
+        log.IsTrue(!h.HandoverDims, "nothing dims under him");
+        log.IsTrue(!h.ShowsCaptions && !h.ShowsChapterTitles && !h.ShowsEcho, "captions, the chapter title and the Echo are off");
+
+        // The creator's own page, accent and font replace the defaults — and nothing else.
+        VideoStyleProfile own = h.With(new Color(1f, 1f, 0.9f, 0.3f), new Color(0f, 0.4f, 0.8f, 1f), " /fonts/Hand.ttf ");
+        log.AreEqual("#FFFFE6", VideoStyle.ToHex(own.PageColor), "a chosen page colour is used");
+        log.AreEqual(1f, own.PageColor.a, "…always opaque");
+        log.AreEqual("#0066CC", VideoStyle.ToHex(own.Accent), "a chosen accent is used");
+        log.AreEqual("/fonts/Hand.ttf", own.FontFile, "a chosen font file is used (trimmed)");
+        log.IsTrue(own.PaintLook && !own.Animates && own.Name == "handdrawn", "…on the same style");
+        log.AreEqual("#FBF9F4", VideoStyle.ToHex(VideoStyle.HandDrawn.PageColor), "the built-in profile is untouched by it");
+        VideoStyleProfile blank = h.With(null, null, "  ");
+        log.AreEqual(h.PageColor, blank.PageColor, "no chosen page: the default");
+        log.AreEqual("", blank.FontFile, "no chosen font: the cards' own");
+    }
+
+    static void Style_HexColours(Log log)
+    {
+        log.IsTrue(VideoStyle.TryParseHex("#FBF9F4", out Color a) && VideoStyle.ToHex(a) == "#FBF9F4", "#RRGGBB reads");
+        log.IsTrue(VideoStyle.TryParseHex("ed1c24", out Color b) && VideoStyle.ToHex(b) == "#ED1C24", "RRGGBB without # and in lower case reads");
+        log.IsTrue(VideoStyle.TryParseHex("  #000000 ", out Color k) && k == Color.black, "spaces around it are ignored");
+        foreach (string bad in new[] { null, "", "#FFF", "#GGGGGG", "red", "#FBF9F4FF", "FBF9F" })
+            log.IsTrue(!VideoStyle.TryParseHex(bad, out _), $"'{bad ?? "null"}' is no colour: the default is kept");
     }
 
     static void Style_HandDrawnCuts(Log log)
@@ -333,5 +419,133 @@ public static partial class TtsPipelineSelfTests
 
         log.IsTrue(ReferenceEquals(VideoStyle.Active, VideoStyle.Classic) || VideoStyle.TakeBegun,
             "the test's style scope is closed again");
+    }
+
+    // The paint look on real cards (edit mode): white, outlined, square, no
+    // shadow, red and ink — and the same cards in Classic untouched.
+    static void Style_Engine_PaintLook(Log log)
+    {
+        var fields = new[] { "$6B+", "Binance, 2026", "$1.5B", "Bybit, 2025", "FBI; TRM Labs" };
+        Color classicAccent = ContentCardUIBuilder.AccentColor, classicSlate = CompareCard.Slate, classicPaper = DocumentTypography.Paper;
+        log.AreEqual("#64748B", VideoStyle.ToHex(classicSlate), "Classic: the second colour is slate");
+        log.AreEqual("#F6F1E4", VideoStyle.ToHex(classicPaper), "Classic: the Document's paper is cream");
+        log.Near(0.30f, ContentCardUIBuilder.ShadowColor.a, 1e-4f, "Classic: a 30 % shadow");
+
+        // ---- Classic: no outline, a shadow, rounded bars.
+        var classic = BuildCard<CompareCard>(out GameObject classicRoot);
+        try
+        {
+            classic.Initialize(new ContentCardEvent { cardType = ContentCardType.Compare, fields = fields, primaryText = fields[0] }, null);
+            Transform bg = classic.transform.Find("Background");
+            log.IsTrue(bg != null && bg.Find("Outline") == null, "Classic: a card has no outline");
+            Transform shadow = classic.transform.Find("Shadow");
+            log.IsTrue(shadow != null && shadow.GetComponent<UnityEngine.UI.Image>().color.a > 0.2f, "Classic: a card casts its shadow");
+            log.IsTrue(classic.Bar(0).sprite != null && classic.Bar(0).sprite.border.x >= 9f, "Classic: bars have their 10 px corners");
+            log.AreEqual(classicAccent, classic.Bar(0).color, "Classic: bar A in the accent");
+            log.AreEqual(classicSlate, classic.Bar(1).color, "Classic: bar B in slate");
+        }
+        finally { UnityEngine.Object.DestroyImmediate(classicRoot); }
+
+        VideoStyleProfile style = VideoStyle.HandDrawn;
+        using (VideoStyle.Scoped(style))
+        {
+            log.AreEqual(style.Accent, ContentCardUIBuilder.AccentColor, "Hand-drawn: the accent is the one red");
+            log.AreEqual(style.Ink, CompareCard.Slate, "Hand-drawn: the second colour is ink");
+            log.AreEqual(style.Paper, DocumentTypography.Paper, "Hand-drawn: the Document's paper is white");
+            log.AreEqual(style.Ink, DocumentTypography.Ink, "Hand-drawn: its ink is black");
+            log.AreEqual(0f, ContentCardUIBuilder.ShadowColor.a, "Hand-drawn: no shadow");
+            log.AreEqual(style.Ink, ContentCardUIBuilder.PositiveGreen, "Hand-drawn: an up arrow in ink");
+            log.AreEqual(style.Accent, ContentCardUIBuilder.NegativeRed, "Hand-drawn: a down arrow in the accent");
+
+            var card = BuildCard<CompareCard>(out GameObject root);
+            try
+            {
+                card.Initialize(new ContentCardEvent { cardType = ContentCardType.Compare, fields = fields, primaryText = fields[0] }, null);
+                Transform bg = card.transform.Find("Background");
+                var fill = bg != null ? bg.GetComponent<UnityEngine.UI.Image>() : null;
+                log.IsTrue(fill != null && fill.color == style.Paper, "Hand-drawn: the card is filled white, opaque");
+                Transform outline = bg != null ? bg.Find("Outline") : null;
+                var frame = outline != null ? outline.GetComponent<UnityEngine.UI.Image>() : null;
+                log.IsTrue(frame != null, "Hand-drawn: the card has an outline");
+                if (frame != null)
+                {
+                    log.AreEqual(style.Ink, frame.color, "…in ink");
+                    log.IsTrue(frame.type == UnityEngine.UI.Image.Type.Sliced && !frame.fillCenter, "…a frame only: the fill shows through its middle");
+                    log.Near(style.OutlinePx, frame.sprite.border.x, 0.01f, $"…{style.OutlinePx} px thick");
+                    var frt = (RectTransform)frame.transform;
+                    log.IsTrue(frt.anchorMin == Vector2.zero && frt.anchorMax == Vector2.one && frt.offsetMin == Vector2.zero && frt.offsetMax == Vector2.zero,
+                        "…on the card's own edge");
+                }
+                Transform shadow = card.transform.Find("Shadow");
+                log.IsTrue(shadow == null || shadow.GetComponent<UnityEngine.UI.Image>().color.a == 0f, "Hand-drawn: the card casts no shadow");
+                log.IsTrue(card.Bar(0).sprite == null || card.Bar(0).sprite.border == Vector4.zero, "Hand-drawn: bars are square blocks");
+                log.AreEqual(style.Accent, card.Bar(0).color, "Hand-drawn: bar A is a flat red block");
+                log.AreEqual(style.Ink, card.Bar(1).color, "Hand-drawn: bar B is a flat ink block");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+
+            // ---- A full-screen card sits on the opaque page, its text in ink.
+            var versus = BuildCard<VersusCard>(out GameObject versusRoot);
+            try
+            {
+                ((RectTransform)versus.transform.parent).sizeDelta = new Vector2(1920f, 1080f);
+                var vf = new[] { "What they said", "Free forever", "What they did", "Paywall in March" };
+                versus.Initialize(new ContentCardEvent { cardType = ContentCardType.Versus, fields = vf, versusVs = false, primaryText = vf[1] }, null);
+                versus.Show();
+                versus.Advance(0f);
+                log.AreEqual(1f, versus.Dim.Peak, "Hand-drawn: the layer under a full-screen card is opaque");
+                var layer = versus.transform.Find("Dim").GetComponent<UnityEngine.UI.Image>().color;
+                log.IsTrue(Mathf.Abs(layer.r - style.PageColor.r) < 1e-4f && Mathf.Abs(layer.g - style.PageColor.g) < 1e-4f &&
+                           Mathf.Abs(layer.b - style.PageColor.b) < 1e-4f && Mathf.Abs(layer.a - 1f) < 1e-4f,
+                    "…and it is the page, not a dim");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(versusRoot); }
+
+            var media = BuildCard<BigMediaCard>(out GameObject mediaRoot);
+            try
+            {
+                Transform page = media.transform.Find("Page");
+                log.IsTrue(page != null && page.GetSiblingIndex() == 0, "Hand-drawn: BigMedia has the page behind its logos");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(mediaRoot); }
+        }
+
+        var classicMedia = BuildCard<BigMediaCard>(out GameObject classicMediaRoot);
+        try { log.IsTrue(classicMedia.transform.Find("Page") == null, "Classic: BigMedia has no page under it"); }
+        finally { UnityEngine.Object.DestroyImmediate(classicMediaRoot); }
+
+        log.AreEqual(classicAccent, ContentCardUIBuilder.AccentColor, "back in Classic: the accent it had");
+        log.AreEqual(classicSlate, CompareCard.Slate, "back in Classic: slate");
+    }
+
+    // A style font built from a file keeps the cards' own fonts behind it, so
+    // every Versus sign still renders whatever the file lacks.
+    static void Style_Engine_FontFallsBackToTheCardFont(Log log)
+    {
+        log.IsTrue(VideoStyleFont.For("") == null, "no font file: the cards keep their own font");
+        log.IsTrue(WarningsFrom(() => VideoStyleFont.For("/no/such/font.ttf")).Count == 1, "a missing font file: one warning, and the cards keep their own font");
+
+        string file = System.IO.Path.Combine(Application.dataPath, "Resources/Fonts/AntonSC-Regular.ttf");
+        TMPro.TMP_FontAsset font = VideoStyleFont.For(file);
+        log.IsTrue(font != null, "a .ttf on disk becomes a font asset");
+        if (font == null) return;
+        log.IsTrue(ReferenceEquals(font, VideoStyleFont.For(file)), "the same file is built once");
+        log.IsTrue(font.fallbackFontAssetTable != null && font.fallbackFontAssetTable.Count >= 1, "the cards' own fonts are its fallbacks");
+        log.IsTrue(font.fallbackFontAssetTable.Contains(CardTypography.InterExtraBold), "…the heavy face (it has the signs) among them");
+
+        int viaFallback = 0;
+        foreach (VersusTypography.VersusSign sign in VersusTypography.AllSigns())
+        {
+            string glyph = VersusTypography.GlyphFor(sign);
+            bool drawn = true, own = true;
+            foreach (char ch in glyph)
+            {
+                if (!font.HasCharacter(ch, true, true)) drawn = false;
+                if (!font.HasCharacter(ch, false, true)) own = false;
+            }
+            if (!own) viaFallback++;
+            log.IsTrue(drawn, $"sign {glyph}: drawn with the style font or the card font behind it");
+        }
+        Debug.Log($"[Style] font test: {viaFallback} Versus sign(s) come from the card font behind '{font.name}'.");
     }
 }

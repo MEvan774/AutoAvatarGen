@@ -181,12 +181,14 @@ public class ClippingCard : ContentCard, IMarkable
         ContentCardUIBuilder.CreateShadow(s.Root, 0f);
         s.Paper = ContentCardUIBuilder.CreateImage(s.Root, "Paper", ClippingTypography.Paper);
         ContentCardUIBuilder.SetStretch(s.Paper.rectTransform, 0f, 0f, 0f, 0f);
+        CardLook.Outline(s.Paper.rectTransform);   // (the take's card outline, if its style has one)
 
         s.Grain = new GameObject("Grain", typeof(RectTransform)).AddComponent<RawImage>();
         s.Grain.transform.SetParent(s.Root, false);
         ContentCardUIBuilder.SetStretch(s.Grain.rectTransform, 0f, 0f, 0f, 0f);
         s.Grain.texture = DocumentCard.PaperGrain();
         s.Grain.raycastTarget = false;
+        s.Grain.enabled = CardLook.Textured;
 
         // Created before the headline, so the marker sits BEHIND its glyphs.
         s.MarkersRoot = ContentCardUIBuilder.CreateChild(s.Root, "Markers");
@@ -612,7 +614,7 @@ public class ClippingCard : ContentCard, IMarkable
 
             // The sheets lying on it shade it, each as it lands.
             float dim = run.Dim(i);
-            s.Dim.enabled = dim > 0.001f;
+            s.Dim.enabled = dim > 0.001f && CardLook.CastsShadows;   // (a flat style doesn't shade the sheets underneath)
             s.Dim.color = WithAlpha(ClippingTypography.Shade, dim);
 
             StepStrokes(s, i);

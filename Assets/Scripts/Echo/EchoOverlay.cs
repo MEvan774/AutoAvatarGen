@@ -69,7 +69,9 @@ namespace MugsTech.Echo
         /// </summary>
         public static EchoOverlay Create(MediaPresentationSystem presentation, AudioSource voice, EchoTag.Result parsed)
         {
-            Last = new Report { Enabled = Enabled };
+            // The main-menu switch, in a Video style that shows the Echo at all.
+            bool styleShows = MugsTech.Style.VideoStyle.Active.ShowsEcho;
+            Last = new Report { Enabled = Enabled && styleShows };
             if (parsed != null)
                 foreach (string w in parsed.Warnings) { Last.Warnings.Add(w); Debug.LogWarning("[Echo] " + w); }
             if (parsed == null || parsed.Echo == null || parsed.Echo.Words == 0) return null;
@@ -81,7 +83,8 @@ namespace MugsTech.Echo
             Last.Duration = s.Duration;
             if (!Last.Enabled)
             {
-                Debug.Log("[Echo] Thumbnail echo is off (main menu) — none shown.");
+                Debug.Log(styleShows ? "[Echo] Thumbnail echo is off (main menu) — none shown."
+                                     : "[Echo] The thumbnail echo is off in this Video style — none shown.");
                 return null;
             }
             if (presentation == null || presentation.mediaCanvas == null)

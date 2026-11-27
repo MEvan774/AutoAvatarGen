@@ -187,7 +187,7 @@ public class TimelineWideCard : ContentCard
         dimEnvelope = NewDimEnvelope();
 
         // Full-screen dim — first child, so it renders behind everything.
-        dim = ContentCardUIBuilder.CreateImage(rectTransform, "Dim", new Color(0f, 0f, 0f, 0f));
+        dim = ContentCardUIBuilder.CreateImage(rectTransform, "Dim", CardLook.LayerClear);
         ContentCardUIBuilder.SetStretch(dim.rectTransform, 0f, 0f, 0f, 0f);
 
         // Everything else lives in frame space under Content: anchored to its
@@ -238,13 +238,13 @@ public class TimelineWideCard : ContentCard
             n.Label.pivot = new Vector2(0.5f, 1f);
             n.LabelGroup = EnsureGroup(n.Label);
 
-            n.Date = ContentCardUIBuilder.CreateText(n.Label, "Date", Color.white,
+            n.Date = ContentCardUIBuilder.CreateText(n.Label, "Date", CardLook.OnLayer(Color.white),
                 TimelineWideTypography.DatePx, TextAlignmentOptions.Top);
             CardTypography.PrepareText(n.Date, CardTypography.Weight.Bold, TextAlignmentOptions.Top);
             n.Date.fontStyle |= FontStyles.SmallCaps;
             n.Date.characterSpacing = TimelineWideTypography.DateTrackingEm;
 
-            n.Event = ContentCardUIBuilder.CreateText(n.Label, "Event", Color.white,
+            n.Event = ContentCardUIBuilder.CreateText(n.Label, "Event", CardLook.OnLayer(Color.white),
                 TimelineWideTypography.EventMaxPx, TextAlignmentOptions.Top);
             CardTypography.PrepareText(n.Event, CardTypography.Weight.Bold, TextAlignmentOptions.Top);
 
@@ -626,7 +626,7 @@ public class TimelineWideCard : ContentCard
             // A true pill: the corner radius is half the height, whatever the frame's scale.
             float radius = pillH * 0.5f;
             int spriteRadius = Mathf.Clamp(Mathf.RoundToInt(radius), 1, 64);
-            spanPillFill.sprite = StyleSpriteFactory.GetRoundedRect(spriteRadius);
+            spanPillFill.sprite = CardLook.Shape(spriteRadius);
             spanPillFill.type = Image.Type.Sliced;
             float ppu = spanPillFill.pixelsPerUnit;
             spanPillFill.pixelsPerUnitMultiplier = spriteRadius / Mathf.Max(0.01f, radius * (ppu > 0f ? ppu : 1f));
@@ -704,7 +704,7 @@ public class TimelineWideCard : ContentCard
         if (shown == 0 || laidOutFor == 0) return;
         float k = TimelineWideTypography.ScaleFor(laidOutSize.y);
         Color accent = ContentCardUIBuilder.AccentColor;
-        Color olderDate = WithAlpha(Color.white, TimelineWideTypography.DateAlpha);
+        Color olderDate = CardLook.OnLayer(WithAlpha(Color.white, TimelineWideTypography.DateAlpha));
         float lineLeft = TimelineWideTypography.LineLeft(laidOutSize.x);
         float lineEnd = lineLeft;
         bool entering = false;

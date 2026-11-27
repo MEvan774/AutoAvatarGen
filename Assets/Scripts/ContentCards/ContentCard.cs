@@ -222,7 +222,7 @@ public abstract class ContentCard : MonoBehaviour
     /// </summary>
     protected static BigTextTypography.DimEnvelope NewDimEnvelope() =>
         new BigTextTypography.DimEnvelope(
-            BigTextTypography.DimAlpha(QualitySettings.activeColorSpace == ColorSpace.Linear),
+            CardLook.LayerAlpha(BigTextTypography.DimAlpha(QualitySettings.activeColorSpace == ColorSpace.Linear)),
             Anim(BigTextTypography.DimFadeInSeconds), Anim(BigTextTypography.DimFadeOutSeconds));
 
     // ---- Convenience accessors that route through the central animator ----

@@ -116,11 +116,15 @@ public class DocumentCard : ContentCard, IMarkable
         ContentCardUIBuilder.SetStretch(grain.rectTransform, 0f, 0f, 0f, 0f);
         grain.texture = GrainTexture();
         grain.raycastTarget = false;
+        grain.enabled = CardLook.Textured;     // (flat paper in a Video style without texture)
 
         strip = ContentCardUIBuilder.CreateImage(rectTransform, "HeaderStrip", DocumentTypography.HeaderStrip);
         TopBand(strip.rectTransform);
         rule = ContentCardUIBuilder.CreateImage(rectTransform, "HeaderRule", DocumentTypography.HeaderRule);
         TopBand(rule.rectTransform);
+        // The take's card outline, if its Video style has one: over the paper
+        // and the header strip, under the words.
+        CardLook.Outline(rectTransform);
 
         header = ContentCardUIBuilder.CreateText(rectTransform, "Source", DocumentTypography.HeaderInk,
             DocumentTypography.HeaderPx, TextAlignmentOptions.TopLeft);
@@ -173,6 +177,7 @@ public class DocumentCard : ContentCard, IMarkable
         stampWear.texture = WearTexture();
         stampWear.color = DocumentTypography.Paper;
         stampWear.raycastTarget = false;
+        stampWear.enabled = CardLook.Textured;
 
         stamp.gameObject.SetActive(false);
     }

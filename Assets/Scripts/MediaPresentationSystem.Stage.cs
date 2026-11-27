@@ -658,9 +658,30 @@ public partial class MediaPresentationSystem
     }
 
     // At full frame: a clip, a photo, an article and a ,Scroll page cover the
-    // frame; an X post floats on the backdrop and covers nothing.
+    // frame; an X post floats on the backdrop and covers nothing — and
+    // neither does an article in a Video style that lays it on the page as a sheet.
     bool MediaFillsTheFrame(MediaMarkerData m) =>
-        m.mediaType == MediaType.VIDEO || m.scroll || ShotKindOf(m.mediaName) != MediaMotionMath.ShotKind.Post;
+        m.mediaType == MediaType.VIDEO || m.scroll ||
+        (ShotKindOf(m.mediaName) != MediaMotionMath.ShotKind.Post && ArticleFrameShare(m) >= 1f);
+
+    // How much of the frame this media takes at full frame: all of it, except
+    // an article (not an explicit ,Scroll) where the take's Video style says less.
+    float ArticleFrameShare(MediaMarkerData m) =>
+        m.mediaType == MediaType.IMAGE && !m.scroll && VideoStyle.Active.ArticleFrameShare < 1f &&
+        ShotKindOf(m.mediaName) == MediaMotionMath.ShotKind.Article
+            ? Mathf.Clamp(VideoStyle.Active.ArticleFrameShare, 0.5f, 1f) : 1f;
+
+    // The screenshot outline (never built in a Video style without one).
+    private UnityEngine.UI.Image mediaOutline;
+
+    void SetMediaOutline(bool on)
+    {
+        float px = VideoStyle.Active.ScreenshotOutlinePx;
+        if (px <= 0f || mediaDisplay == null) on = false;
+        if (on && mediaOutline == null)
+            mediaOutline = CardLook.Frame(mediaDisplay.rectTransform, px, VideoStyle.Active.Ink);
+        if (mediaOutline != null && mediaOutline.enabled != on) mediaOutline.enabled = on;
+    }
 
     // Each frame: he goes once the media stands on the frame, fully faded in.
     void StepCoveredExit()
@@ -1392,9 +1413,12 @@ public partial class MediaPresentationSystem
 
         if (IsStageWide)
         {
-            // The frame.
-            rt.anchorMin = Vector2.zero;
-            rt.anchorMax = Vector2.one;
+            // The frame — or, for an article in a Video style that lays it on
+            // the page as a sheet, the frame's own shape a little smaller
+            // (Classic: the whole frame, as it always was).
+            float inset = (1f - ArticleFrameShare(marker)) * 0.5f;
+            rt.anchorMin = new Vector2(inset, inset);
+            rt.anchorMax = new Vector2(1f - inset, 1f - inset);
             rt.pivot = new Vector2(0.5f, 0.5f);
             rt.offsetMin = Vector2.zero;
             rt.offsetMax = Vector2.zero;
@@ -1490,6 +1514,11 @@ public partial class MediaPresentationSystem
             if (mediaMotion == MediaMotion.None && isImage && MediaPushesIn) mediaMotion = MediaMotion.PushIn;
         }
         ApplyMediaMotion();
+
+        // A screenshot's thin outline, in a Video style that draws one: an
+        // article anywhere; a post where the display is the post's own rectangle.
+        SetMediaOutline(isImage && (mediaIsFullFrame ? kind != MediaMotionMath.ShotKind.Photo
+                                                     : ShotKindOf(marker.mediaName) == MediaMotionMath.ShotKind.Article));
 
         // A run cuts to its next item; in a Video style whose media doesn't
         // animate, every image and clip is there on its frame.
@@ -1664,6 +1693,7 @@ public partial class MediaPresentationSystem
         mediaIsFullFrame = false;
         mediaMotion = MediaMotion.None;
         MediaDisplayShadow.CutoutShownWhole = null;
+        SetMediaOutline(false);
         if (mediaDisplay == null) return;
 
         EndPostScale();

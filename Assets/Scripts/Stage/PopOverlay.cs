@@ -103,7 +103,7 @@ namespace MugsTech.Stage
 
         void Build(Transform host)
         {
-            dimPeak = PopMath.DimAlpha(QualitySettings.activeColorSpace == ColorSpace.Linear);
+            dimPeak = CardLook.LayerAlpha(PopMath.DimAlpha(QualitySettings.activeColorSpace == ColorSpace.Linear));
 
             var container = new GameObject("Pop_Container", typeof(RectTransform), typeof(Canvas));
             container.transform.SetParent(host, false);
@@ -122,7 +122,7 @@ namespace MugsTech.Stage
             drt.anchorMax = Vector2.one;
             drt.offsetMin = drt.offsetMax = Vector2.zero;
             dim = dimGo.AddComponent<Image>();
-            dim.color = new Color(0f, 0f, 0f, 0f);
+            dim.color = CardLook.LayerClear;
             dim.raycastTarget = false;
             dimGo.SetActive(false);
 
@@ -264,7 +264,9 @@ namespace MugsTech.Stage
         void ApplyDim()
         {
             if (dim == null) return;
-            dim.color = new Color(0f, 0f, 0f, dimAlpha);
+            Color layer = CardLook.LayerClear;   // black in Classic; the page in a style that uses one
+            layer.a = dimAlpha;
+            dim.color = layer;
             bool on = dimAlpha > 0.002f;
             if (dim.gameObject.activeSelf != on) dim.gameObject.SetActive(on);
         }

@@ -86,7 +86,7 @@ public class VersusCard : ContentCard
         dimEnvelope = NewDimEnvelope();
 
         // Full-screen dim — first child, so it renders behind everything.
-        dim = ContentCardUIBuilder.CreateImage(rectTransform, "Dim", new Color(0f, 0f, 0f, 0f));
+        dim = ContentCardUIBuilder.CreateImage(rectTransform, "Dim", CardLook.LayerClear);
         ContentCardUIBuilder.SetStretch(dim.rectTransform, 0f, 0f, 0f, 0f);
 
         content = ContentCardUIBuilder.CreateChild(rectTransform, "Content");
@@ -123,7 +123,7 @@ public class VersusCard : ContentCard
         badge.pivot = new Vector2(0.5f, 0.5f);
         badgeGroup = EnsureGroup(badge);
 
-        Image shadow = ContentCardUIBuilder.CreateImage(badge, "Shadow", BadgeShadowColor);
+        Image shadow = ContentCardUIBuilder.CreateImage(badge, "Shadow", CardLook.Shadow(BadgeShadowColor));
         shadow.sprite = ProceduralSprites.Circle(soft: true);
         RectTransform srt = shadow.rectTransform;
         srt.anchorMin = Vector2.zero; srt.anchorMax = Vector2.one;

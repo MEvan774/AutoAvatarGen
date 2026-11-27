@@ -348,6 +348,56 @@ reports `videoStyle`.
   the stage's whoosh / pop, a Stat's count clicks). A tag's own sound (card
   in, BigText line — once per frame when several lines land together —,
   clipping paper) plays in both styles.
+- **Hand-drawn's look is the *paint look*, and a card asks for it through
+  `CardLook`** (`ContentCards/CardLook.cs`): `Paper(c)`, `Ink(c)`,
+  `Accent(c)`, `Highlight(c)`, `Shadow(c)`, `Shape(radius)`, `Outline(box)`,
+  `LayerClear` / `LayerAlpha(a)` / `OnLayer(c)`, `Page(card)`, `Textured`.
+  Each takes Classic's own value and gives it back unchanged in Classic, so
+  the card code reads as it always did. In the paint look: white opaque fill,
+  a 4 px black outline (a Sliced Image with `fillCenter` off over
+  `StyleSpriteFactory.GetOutline` — a child of the fill, or, where a header
+  strip would cover it, of the card), square corners, no shadow, no grain /
+  wear / pattern / vignette, one accent (Paint's red; the slate second
+  colour, "up" arrows and the grey stamp become ink, every other stamp the
+  accent), highlighters the accent at 35 %. What the override slots of a
+  visuals preset already carry is set through them instead, after the preset
+  (`VisualsRuntimeApplier.ApplyVideoStyleLook`, recording scene only): ink
+  text, BigText without outline / shadow / plate, the big headline on a flat
+  page, and the style's font. A new colour, shape or shadow in a card goes
+  through `CardLook`, with Classic's value as the argument.
+- **Full-screen cards sit on the opaque page**, not on a dim: the four that
+  dimmed the scene (BigText, Versus, wide Timeline, Graph) through
+  `LayerClear` + `NewDimEnvelope` (peak 1), BigMedia and BigImage through
+  `CardLook.Page`, the big headline through its Look, Clipping through its
+  backdrop, `{Pop}` through its softening. (The brief named six; the wide
+  Timeline, Graph and Pop dim the scene today and were added.) Mugs is then
+  hidden: `ActiveCardCoversPresenter` counts every feature card as covering
+  him (`CardLook.LayerCovers`), so `mugsOnScreenShare` reads lower in
+  Hand-drawn. `{Position:…,Over}` dims nothing (`HandoverDims`).
+- **The flat page** replaces the backdrop in Normal mode only (a green or
+  alpha plate still wins): `BackgroundModeManager.TogglePagePlate` builds
+  `VideoStylePage` beside the green-screen plate — the same kind of object,
+  for the same reason — and switches none of the four rigs on.
+  `BackgroundStyleManager.ResolveActiveBackground` returns null, so a
+  `{Mood}` changes nothing and is still logged in `moods[]`.
+- **The automatic layer is off through the switches' own gates**:
+  `CaptionOverlay.Create`, `EchoOverlay.Create` (their reports say
+  `enabled:false`) and `ChapterTitleController.Create`. `{Echo}` is still
+  parsed and stripped. **`TrackTimestampsByTime` asks nothing**: the
+  `{Timestamp}` markers are logged in every style (YouTube chapters).
+- **Screenshots**: no media shadow (`ShadowColor`'s alpha is 0); an article
+  or X post gets a 3 px outline (`SetMediaOutline`), and a full-frame article
+  is a sheet at 90 % of the frame (`ArticleFrameShare`) so the outline shows
+  — it then no longer "fills the frame" (`MediaFillsTheFrame`), so a
+  `{Position:Off}` written with it is not held for it.
+- **Hand-drawn's own fields** (Settings ▸ *Hand-drawn style*, built in
+  `MainMenuController.HandDrawn.cs`): `AutoAvatarGen.HandDrawn.PageColor`
+  and `.Accent` ("#RRGGBB", default #FBF9F4 / #ED1C24) and `.FontFile` (a
+  .ttf / .otf; `Style/VideoStyleFont` builds a dynamic TMP asset with the
+  cards' own fonts as its fallback table, so ≠ ≈ → × still render). Read in
+  `BeginTake`; they do nothing in Classic. **`VideoStyle.Active` is Classic
+  outside a take** (`EndTake` when the menu loads): the menus are never
+  restyled.
 
 ## Hard-won constraints (do not undo)
 

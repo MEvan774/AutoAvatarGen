@@ -75,7 +75,9 @@ namespace MugsTech.Captions
         /// <summary>Builds the captions for this take, hidden. Null when off, or the take has no word timings.</summary>
         public static CaptionOverlay Create(MediaPresentationSystem presentation, AudioClip audio)
         {
-            Last = new Report { Enabled = Enabled, Highlight = HighlightEnabled };
+            // The main-menu switch, in a Video style that shows captions at all.
+            bool styleShows = MugsTech.Style.VideoStyle.Active.ShowsCaptions;
+            Last = new Report { Enabled = Enabled && styleShows, Highlight = HighlightEnabled };
             CaptionTrack t = audio != null && SegmentSequencer.LastCaptionsClip == audio ? SegmentSequencer.LastCaptions : null;
             if (t == null)
             {
@@ -86,8 +88,9 @@ namespace MugsTech.Captions
             foreach (CaptionPhrase p in t.Phrases) if (!p.Excluded) Last.Phrases++;
             if (!Last.Enabled)
             {
-                Last.Note = "off";
-                Debug.Log("[Captions] Captions in gaps are off (main menu).");
+                Last.Note = styleShows ? "off" : "off in this Video style";
+                Debug.Log(styleShows ? "[Captions] Captions in gaps are off (main menu)."
+                                     : "[Captions] Captions are off in this Video style.");
                 return null;
             }
             if (presentation == null || presentation.mediaCanvas == null)

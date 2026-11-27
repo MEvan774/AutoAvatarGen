@@ -35,7 +35,7 @@ public class CompareCard : ContentCard
     public const float BarToCap = 1.6f;
     public const float LabelToBarGapPx = 10f, RowGapPx = 36f, SourceGapPx = 40f;
     public const float BarRadiusPx = 10f;
-    public static readonly Color Slate = new Color(0x64 / 255f, 0x74 / 255f, 0x8B / 255f, 1f); // #64748B
+    public static Color Slate => CardLook.Ink(new Color(0x64 / 255f, 0x74 / 255f, 0x8B / 255f, 1f)); // #64748B (ink in a one-accent style)
 
     private readonly TextMeshProUGUI[] labels = new TextMeshProUGUI[2];
     private readonly TextMeshProUGUI[] values = new TextMeshProUGUI[2];
@@ -79,7 +79,7 @@ public class CompareCard : ContentCard
 
             bars[i] = ContentCardUIBuilder.CreateImage(rectTransform, i == 0 ? "BarA" : "BarB",
                 i == 0 ? ContentCardUIBuilder.AccentColor : Slate);
-            bars[i].sprite = StyleSpriteFactory.GetRoundedRect(Mathf.RoundToInt(BarRadiusPx));
+            bars[i].sprite = CardLook.Shape(Mathf.RoundToInt(BarRadiusPx));
             bars[i].type = Image.Type.Sliced;
             RectTransform brt = bars[i].rectTransform;
             brt.anchorMin = brt.anchorMax = new Vector2(0f, 1f);

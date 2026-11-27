@@ -218,7 +218,11 @@ public class RecordingSession : MonoBehaviour
     void HandleSceneLoaded(Scene scene, LoadSceneMode mode)
     {
         if (scene.name == RecordingSceneName)     EnterRecordingScene();
-        else if (scene.name == MainMenuSceneName) LeaveRecordingScene();
+        else if (scene.name == MainMenuSceneName)
+        {
+            MugsTech.Style.VideoStyle.EndTake();   // nothing outside a take is styled
+            LeaveRecordingScene();
+        }
     }
 
     void EnterRecordingScene()

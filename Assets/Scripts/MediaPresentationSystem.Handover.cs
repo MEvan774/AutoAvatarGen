@@ -107,7 +107,7 @@ public partial class MediaPresentationSystem
         handoverOver = over;
         handoverMedia = isShowingMedia && mediaIsFullFrame;
 
-        bool dims = StageMath.IsFull(target);
+        bool dims = StageMath.IsFull(target) && MugsTech.Style.VideoStyle.Active.HandoverDims;
         if (dims && handoverDim == null && mediaCanvas != null)
         {
             handoverDim = HandoverDim.CreateOn(mediaCanvas.transform);
