@@ -1,0 +1,95 @@
+## INTRO
+{Timestamp:"Intro"}
+{Position:Center,Cut} {Neutral}
+[bright] Graph test. Bars, lines, rings, and a few charts that should fail on purpose. Let's run them.
+
+## BARS
+{Timestamp:"Bars"}
+{Position:Left} {Neutral}
+[dry] First, a chart with no keyword at all. It should come up as bars.
+{Graph:"Coffee orders this week","Mugs=42;Office=31;Lobby=18;Roof=6","Test data",7}
+[flat] Four bars, growing one after another. The first one is the subject, so it gets the accent colour. The other three stay grey.
+
+## MONEY
+{Timestamp:"Money"}
+{Position:Right} {Serious}
+[serious] Now a held chart, with the keyword written out, and money in mixed sizes. Billions next to millions.
+{Position:Off}
+{Graph:"Quarterly revenue","Product A=$1.2B;Product B=$950M;Product C=$400M;Product D=$85M","Test data, all values made up",Start,Bars}
+[flat] These have to be scaled honestly, from zero. One point two billion is the full bar. Eighty five million is a short one near the start.
+[dry] And it stays up for as long as I keep talking about it.
+{Graph:End}
+{Position:Right}
+[deadpan] Gone. Back to me.
+
+## SLIVER
+{Timestamp:"Sliver"}
+[dry] This one has a tiny value, and a label that could confuse the timing code.
+{Graph:"Weekly users","ChatGPT=400M;Rival A=60M;Rival B=8M","Test data",6}
+[flat] Eight million is two percent of the top bar, so it should be drawn as a thin sliver, and the log should say so.
+
+## LINE
+{Timestamp:"Line"}
+{Position:Center} {Neutral}
+[dry] Next, line charts. Points in script order, one line drawing left to right.
+{Position:Off}
+{Graph:"Monthly sign-ups","Jan=2.1M;Feb=2.4M;Mar=3.9M;Apr=4.0M;May=3.6M;Jun=5.2M","Test data",Start,Line}
+[flat] Six months along the bottom. Only the first and the last point show their value, and the axis starts at zero.
+{Graph:"Downloads per month","Jan=12K;Feb=14K;Mar=13K;Apr=18K;May=21K;Jun=19K;Jul=24K;Aug=27K;Sep=26K;Oct=31K;Nov=35K;Dec=40K","Test data",Start,Line}
+[flat] This one has twelve points, the most a line can take. Watch whether the labels along the bottom still fit.
+{Graph:"Share price this week","Mon=$182;Tue=$185;Wed=$184;Thu=$189;Fri=$191","Test data",Start,Line,Cropped}
+[flat] And this one is cropped. The axis starts just under the lowest price, so the card should print a warning that it doesn't start at zero.
+{Graph:End}
+{Position:Left}
+[deadpan] Three lines. Back to me.
+
+## SHARE
+{Timestamp:"Share"}
+{Position:Left} {Neutral}
+[dry] Now the ring. Parts of a whole, percentages only.
+{Position:Off}
+{Graph:"Browser share","Chrome=69%;Safari=16%;Edge=5%;Brave=1%","Test data",Start,Share}
+[flat] It fills clockwise from twelve o'clock. These add up to ninety one percent, so the last nine should be a plain grey segment with no label. Brave, at one percent, should be a sliver.
+{Graph:"Survey answers","Yes=58%;No=37%;Unsure=5%","Test data",Start,Share}
+[flat] And these add up to exactly a hundred, so this ring should close with no grey at all.
+{Graph:End}
+{Position:Right}
+[deadpan] Rings done.
+
+## VALUES
+{Timestamp:"Values"}
+[dry] Some odd values now. Thousands commas, a plus sign, and the little symbols for about and less than.
+{Graph:"Signatures collected","Petition A=12,500+;Petition B=~9,800;Petition C=4,250;Petition D=<1,000","Test data",7}
+[flat] Every label and value should be shown exactly as written. The symbols stay on screen, but the bars are scaled on the numbers.
+{Graph:"Speed after the update","Search=3.2x;Upload=2.5x;Login=1.4x","Test data",6}
+[flat] Multiples work too. Three point two times, two point five, one point four.
+
+## FALLBACKS
+{Timestamp:"Fallbacks"}
+{Position:Center} {Serious}
+[serious] Now the ones that should fail on purpose. First, mixed units in one chart.
+{Graph:"Mixed units on purpose","Revenue=$4B;Growth=12%;Staff=1,200","Test data",6}
+[flat] Dollars, a percentage and a plain number can't share an axis. So there should be no chart, just three rows of text, label on the left and value on the right.
+{Graph:"Too few points","2025=10;2026=14","Test data",5,Line}
+[flat] A line needs at least three points. This one has two, so it's text rows again.
+{Graph:"Cropped bars","North=80;South=72;East=65","Test data",5,Bars,Cropped}
+[flat] And cropped only works on a line. On bars it's ignored with a warning, and the bars still start at zero.
+
+## HANDOVER
+{Timestamp:"Handover"}
+{Position:Left} {Neutral}
+[dry] Two last things. A chart I step in front of, and one a transition wipes away.
+{Position:Off}
+{Graph:"Time spent in meetings","Engineering=38%;Sales=24%;Support=11%","Test data",Start,Share}
+[flat] Three parts adding up to seventy three percent, so the last twenty seven is plain grey.
+{Position:Center,Over}
+[deadpan] Now I've popped up in front of the chart, and it should stay exactly where it is behind me.
+{Graph:End}
+[dry] Until now. It fades away behind me.
+{Graph:"Wiped by a transition","Before=40;After=65","Test data",12}
+[flat] This one is set to twelve seconds, but the next section starts sooner. The transition should wipe it.
+
+## WRAP UP
+{Timestamp:"Wrap Up"}
+{Transition:Wipe} {Position:Right} {Neutral}
+[bright] And it's gone. That's the whole graph test.
