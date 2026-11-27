@@ -1543,8 +1543,10 @@ public partial class MediaPresentationSystem
 
         // A screenshot's thin outline, in a Video style that draws one: an
         // article anywhere; a post where the display is the post's own rectangle.
-        SetMediaOutline(isImage && (mediaIsFullFrame ? kind != MediaMotionMath.ShotKind.Photo
-                                                     : ShotKindOf(marker.mediaName) == MediaMotionMath.ShotKind.Article));
+        // (Asked only where the style draws one: Classic looks nothing up for it.)
+        SetMediaOutline(VideoStyle.Active.ScreenshotOutlinePx > 0f && isImage &&
+                        (mediaIsFullFrame ? kind != MediaMotionMath.ShotKind.Photo
+                                          : ShotKindOf(marker.mediaName) == MediaMotionMath.ShotKind.Article));
 
         // A run cuts to its next item; in a Video style whose media doesn't
         // animate, every image and clip is there on its frame.
