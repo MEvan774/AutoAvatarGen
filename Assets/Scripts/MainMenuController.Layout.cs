@@ -301,7 +301,7 @@ public partial class MainMenuController
         FolderRow(window, "Voice library", pathInput, pathBrowseButton, DefaultPythonOutputFolder,
             "Generated voice folders are saved and listed here. Relative paths start in Assets/.");
         FolderRow(window, "Media", mediaRootInput, mediaRootBrowseButton, "Blank = the built-in media",
-            "BRoll, Images, CEO, TwitterPosts, Flags and Logos subfolders are created inside it.");
+            "BRoll, Images, CEO, TwitterPosts, Flags, Logos and Drawings subfolders are created inside it.");
         FolderRow(window, "Music", musicFolderInput, musicFolderBrowseButton, "Blank = no background music",
             "Tracks from this folder play under the voice. The field turns red if the folder is missing.");
         FolderRow(window, "Video output", recordingOutputInput, recordingOutputBrowseButton,

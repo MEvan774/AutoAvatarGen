@@ -130,6 +130,16 @@ namespace MugsTech.Style
         /// <summary>How much of the frame a full-frame article takes (1 = edge to edge; less = a sheet on the page, so its outline shows).</summary>
         public float ArticleFrameShare { get; private set; }
 
+        /// <summary>
+        /// True when an image from the media root's Drawings folder, shown
+        /// full frame, is shown WHOLE on the page — fitted inside the frame,
+        /// never cropped — instead of filling the frame like a photo.
+        /// </summary>
+        public bool DrawingsShownWhole { get; private set; }
+
+        /// <summary>The style's own presenter image folder (one image per emotion name); empty = the current presenter.</summary>
+        public string PresenterFolder { get; private set; }
+
         /// <summary>True when cards, images and the presenter cast their soft shadows.</summary>
         public bool CastsShadows { get; private set; }
         /// <summary>True when what he stands in front of ({Position:…,Over}) dims.</summary>
@@ -198,6 +208,8 @@ namespace MugsTech.Style
             ShowsChapterTitles = true;
             ShowsEcho = true;
             FontFile = "";
+            DrawingsShownWhole = false;
+            PresenterFolder = "";
         }
 
         /// <summary>The hand-drawn look on top of this profile's motion: a flat off-white page, white cards with a black outline, one red.</summary>
@@ -218,6 +230,7 @@ namespace MugsTech.Style
             p.ShowsCaptions = false;
             p.ShowsChapterTitles = false;
             p.ShowsEcho = false;
+            p.DrawingsShownWhole = true;
             return p;
         }
 
@@ -226,13 +239,15 @@ namespace MugsTech.Style
         /// style): a page colour, an accent, a font file. Null / empty keeps
         /// the profile's own. Only a profile with the paint look takes them.
         /// </summary>
-        public VideoStyleProfile With(Color? pageColor = null, Color? accent = null, string fontFile = null)
+        public VideoStyleProfile With(Color? pageColor = null, Color? accent = null, string fontFile = null,
+                                      string presenterFolder = null)
         {
             if (!PaintLook) return this;
             var p = (VideoStyleProfile)MemberwiseClone();
             if (pageColor.HasValue) p.PageColor = new Color(pageColor.Value.r, pageColor.Value.g, pageColor.Value.b, 1f);
             if (accent.HasValue) p.Accent = new Color(accent.Value.r, accent.Value.g, accent.Value.b, 1f);
             if (!string.IsNullOrWhiteSpace(fontFile)) p.FontFile = fontFile.Trim();
+            if (!string.IsNullOrWhiteSpace(presenterFolder)) p.PresenterFolder = presenterFolder.Trim();
             return p;
         }
 
@@ -269,6 +284,7 @@ namespace MugsTech.Style
         public const string PageColorPrefKey = "AutoAvatarGen.HandDrawn.PageColor";   // "#RRGGBB"
         public const string AccentPrefKey    = "AutoAvatarGen.HandDrawn.Accent";      // "#RRGGBB"
         public const string FontFilePrefKey  = "AutoAvatarGen.HandDrawn.FontFile";    // a .ttf / .otf path
+        public const string PresenterFolderPrefKey = "AutoAvatarGen.HandDrawn.PresenterFolder";   // <Emotion>.png per emotion
 
         /// <summary>Reads "#RRGGBB" or "RRGGBB" (any case). False for anything else — the caller keeps its default.</summary>
         public static bool TryParseHex(string text, out Color color)
@@ -300,7 +316,8 @@ namespace MugsTech.Style
         {
             Color? page = TryParseHex(PlayerPrefs.GetString(PageColorPrefKey, ""), out Color pc) ? pc : (Color?)null;
             Color? accent = TryParseHex(PlayerPrefs.GetString(AccentPrefKey, ""), out Color ac) ? ac : (Color?)null;
-            return HandDrawn.With(page, accent, PlayerPrefs.GetString(FontFilePrefKey, ""));
+            return HandDrawn.With(page, accent, PlayerPrefs.GetString(FontFilePrefKey, ""),
+                                  PlayerPrefs.GetString(PresenterFolderPrefKey, ""));
         }
 
         public static VideoStyleProfile Of(VideoStyleId id) => id == VideoStyleId.HandDrawn ? HandDrawn : Classic;
@@ -363,7 +380,8 @@ namespace MugsTech.Style
             Debug.Log($"[Style] Video style: {Active.Label}" +
                       (RunOverride.HasValue ? " (--auto-style, this run only)" : " (main menu)") +
                       (Active.PaintLook ? $" — page {ToHex(Active.PageColor)}, accent {ToHex(Active.Accent)}" +
-                                          (Active.FontFile.Length > 0 ? $", font '{Active.FontFile}'" : ", the cards' own font") : ""));
+                                          (Active.FontFile.Length > 0 ? $", font '{Active.FontFile}'" : ", the cards' own font") +
+                                          (Active.PresenterFolder.Length > 0 ? $", presenter folder '{Active.PresenterFolder}'" : ", the current presenter") : ""));
             return Active;
         }
 

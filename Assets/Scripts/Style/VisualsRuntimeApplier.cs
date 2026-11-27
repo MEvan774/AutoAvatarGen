@@ -261,6 +261,64 @@ namespace MugsTech.Style
             Debug.Log($"[Style] {style.Label} look applied: ink text, flat page {VideoStyle.ToHex(style.PageColor)}, " +
                       $"accent {VideoStyle.ToHex(style.Accent)}, " +
                       (styleFont != null ? $"font '{styleFont.name}'." : "the cards' own font."));
+
+            ApplyStylePresenter(style);
+        }
+
+        /// <summary>What the last take's style presenter folder gave (for the log and the self-tests).</summary>
+        public static StylePresenter.Plan LastStylePresenter { get; private set; }
+
+        // The style's own presenter images, over the preset's (which were
+        // applied just above): one image per emotion name from the style's
+        // folder. No folder, an empty one or one without a Neutral image: the
+        // current presenter stays. An emotion the folder has no image for
+        // shows the folder's Neutral, and is named in one warning.
+        static void ApplyStylePresenter(VideoStyleProfile style)
+        {
+            LastStylePresenter = null;
+            HybridAvatarSystem avatar = UnityEngine.Object.FindObjectOfType<HybridAvatarSystem>();
+            if (avatar == null) return;
+
+            string folder = style.PresenterFolder;
+            string[] files = null;
+            if (!string.IsNullOrWhiteSpace(folder))
+            {
+                if (Directory.Exists(folder)) files = Directory.GetFiles(folder);
+                else Debug.LogWarning($"[Style] The presenter folder '{folder}' does not exist — the current presenter is used.");
+            }
+
+            StylePresenter.Plan plan = StylePresenter.Resolve(folder, files, avatar.EmotionNames());
+            LastStylePresenter = plan;
+            if (!plan.Used)
+            {
+                Debug.Log($"[Style] Presenter: {plan.Why} — the current presenter is used.");
+                return;
+            }
+
+            var loaded = new Dictionary<string, Sprite>(StringComparer.Ordinal);
+            var byFile = new Dictionary<string, Sprite>(StringComparer.Ordinal);
+            foreach (var kv in plan.Images)
+            {
+                if (!byFile.TryGetValue(kv.Value, out Sprite sprite))
+                {
+                    sprite = LoadSpriteFromFile(kv.Value);
+                    byFile[kv.Value] = sprite;
+                }
+                if (sprite != null) loaded[kv.Key] = sprite;
+            }
+            if (!loaded.ContainsKey("Neutral"))
+            {
+                Debug.LogWarning($"[Style] The presenter folder's Neutral image could not be read ('{plan.NeutralFile}') — the current presenter is used.");
+                LastStylePresenter = StylePresenter.NotUsed(folder, "its Neutral image could not be read");
+                return;
+            }
+
+            avatar.ReplaceEmotionSprites(loaded);
+            Debug.Log($"[Style] Presenter: {plan.OwnImages} image(s) from '{folder}'" +
+                      (plan.Missing.Count > 0 ? $", {plan.Missing.Count} emotion(s) on its Neutral." : "."));
+            if (plan.Missing.Count > 0)
+                Debug.LogWarning($"[Style] The presenter folder has no image for: {string.Join(", ", plan.Missing)} — " +
+                                 "they show its Neutral. Add <Name>.png for each to give them their own.");
         }
 
         static void ApplyBigTextStyle(VisualsSaveFile save)

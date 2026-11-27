@@ -10,7 +10,7 @@ WHAT IT DOES
     - Looks at the six media subfolders under the root, creating any that are
       missing (the app does the same when the folder is picked in the menu):
 
-          BRoll/   Images/   CEO/   TwitterPosts/   Flags/   Logos/
+          BRoll/   Images/   CEO/   TwitterPosts/   Flags/   Logos/   Drawings/
 
     - Collects the image / video files Unity can actually load.
     - Writes ``MEDIA_LIBRARY.md`` into the root, listing each file as the
@@ -37,7 +37,7 @@ six subfolders; a name is looked up in EVERY one of them -- the tag's own kind
 first, then the rest, then the root itself -- so the folder never appears in
 the tag:
 
-    {Image:} / {BigImage:}  ->  Images/ CEO/ TwitterPosts/ Flags/ Logos/,
+    {Image:} / {BigImage:}  ->  Images/ CEO/ TwitterPosts/ Flags/ Logos/ Drawings/,
                                 then BRoll/, then the root      (.png .jpg .jpeg)
     {Video:}                ->  BRoll/, then the image folders, then the root
                                                                 (.mp4 .mov .webm .avi)
@@ -105,6 +105,11 @@ KNOWN_FOLDERS = [
     {"name": "Logos",        "kind": "image", "rank": 4,
      "blurb": "Company logos. Searched by `{Image:}` after Flags.",
      "note": LOGO_NOTE},
+    {"name": "Drawings",     "kind": "image", "rank": 5,
+     "blurb": "The creator's own hand-drawn images. Searched by `{Image:}` LAST, after Logos — "
+              "a name that also exists in an older folder resolves there. In the Hand-drawn "
+              "Video style a drawing shown full frame is never cropped.",
+     "note": None},
     {"name": "BRoll",        "kind": "video", "rank": 0,
      "blurb": "Video b-roll clips. Played by `{Video:}` silently under the narration.",
      "note": BROLL_NOTE},
@@ -378,7 +383,7 @@ def build_markdown(root: Path, created_folders):
         out.append("These media files sit directly in the root instead of a media "
                    "subfolder. They still resolve (the root is searched **after** every "
                    "subfolder), but please move each into the folder that fits it "
-                   "(`Images/`, `CEO/`, `TwitterPosts/`, `Flags/`, `Logos/` or `BRoll/`):")
+                   "(`Images/`, `CEO/`, `TwitterPosts/`, `Flags/`, `Logos/`, `Drawings/` or `BRoll/`):")
         out.append("")
         out.append("| Name to type | File on disk | Copy-paste example |")
         out.append("|---|---|---|")
@@ -392,7 +397,7 @@ def build_markdown(root: Path, created_folders):
         out.append("## ⚠️ Other subfolders found")
         out.append("")
         out.append("These are **not** one of the six media folders (`Images` / `CEO` / "
-                   "`TwitterPosts` / `Flags` / `Logos` / `BRoll`), so Unity will not find "
+                   "`TwitterPosts` / `Flags` / `Logos` / `Drawings` / `BRoll`), so Unity will not find "
                    "their files at runtime. Move the files into one of the six, or set "
                    "that folder name in the avatar's Inspector. Listed for reference only:")
         out.append("")

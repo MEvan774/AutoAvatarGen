@@ -215,10 +215,19 @@ public class HybridAvatarSystem : MonoBehaviour
         // component in the Inspector to override its knobs. It gets the
         // crossfade overlay so its opacity tracks the composited pair during
         // a crossfade instead of pulsing with the fading main renderer.
+        // (Not in a Video style where nothing casts a shadow: none is added,
+        // and one wired in the Inspector is switched off before it builds.)
         PresenterShadow presenterShadow = avatarRenderer.GetComponent<PresenterShadow>();
-        if (presenterShadow == null)
-            presenterShadow = avatarRenderer.gameObject.AddComponent<PresenterShadow>();
-        presenterShadow.crossfadeOverlay = crossfadeRenderer;
+        if (!MugsTech.Style.VideoStyle.Active.CastsShadows)
+        {
+            if (presenterShadow != null) presenterShadow.enabled = false;
+        }
+        else
+        {
+            if (presenterShadow == null)
+                presenterShadow = avatarRenderer.gameObject.AddComponent<PresenterShadow>();
+            presenterShadow.crossfadeOverlay = crossfadeRenderer;
+        }
 
         if (pivot != null)
         {
@@ -323,6 +332,49 @@ public class HybridAvatarSystem : MonoBehaviour
         {
             avatarRenderer.sprite = neutralSprite;
             baselineSpriteHeight  = neutralSprite.bounds.size.y;
+            NormalizeSpriteSize(avatarRenderer);
+        }
+    }
+
+    /// <summary>The emotion names the presenter can show right now (the keys scripts fire).</summary>
+    public List<string> EmotionNames()
+    {
+        var names = new List<string>();
+        if (emotionMap != null) names.AddRange(emotionMap.Keys);
+        return names;
+    }
+
+    /// <summary>
+    /// A Video style's own presenter images: each name in
+    /// <paramref name="sprites"/> replaces (or adds) that emotion's image.
+    /// Unlike <see cref="ApplyEmotionOverrides"/> it also applies when the
+    /// Inspector's emotion array is in charge — the style is chosen for the
+    /// whole take — and it leaves his SIZE alone: the baseline height stays
+    /// the current presenter's, so a drawing of any pixel size stands as tall
+    /// on the stage as he did (NormalizeSpriteSize scales it to that height).
+    /// </summary>
+    public void ReplaceEmotionSprites(IDictionary<string, Sprite> sprites)
+    {
+        if (sprites == null || sprites.Count == 0) return;
+        if (emotionMap == null) emotionMap = new Dictionary<string, Sprite>();
+
+        foreach (var kv in sprites)
+        {
+            if (string.IsNullOrEmpty(kv.Key) || kv.Value == null) continue;
+            switch (kv.Key)
+            {
+                case "Neutral":   neutralSprite   = kv.Value; break;
+                case "Excited":   excitedSprite   = kv.Value; break;
+                case "Serious":   seriousSprite   = kv.Value; break;
+                case "Sad":       sadSprite       = kv.Value; break;
+                case "Concerned": concernedSprite = kv.Value; break;
+            }
+            emotionMap[kv.Key] = kv.Value;
+        }
+
+        if (avatarRenderer != null && emotionMap.TryGetValue("Neutral", out Sprite neutral) && neutral != null)
+        {
+            avatarRenderer.sprite = neutral;
             NormalizeSpriteSize(avatarRenderer);
         }
     }

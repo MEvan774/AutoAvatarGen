@@ -662,7 +662,22 @@ public partial class MediaPresentationSystem
     // neither does an article in a Video style that lays it on the page as a sheet.
     bool MediaFillsTheFrame(MediaMarkerData m) =>
         m.mediaType == MediaType.VIDEO || m.scroll ||
-        (ShotKindOf(m.mediaName) != MediaMotionMath.ShotKind.Post && ArticleFrameShare(m) >= 1f);
+        (ShotKindOf(m.mediaName) != MediaMotionMath.ShotKind.Post && ArticleFrameShare(m) >= 1f &&
+         !ShownWholeAsDrawing(m.mediaName));
+
+    // True for an image that lives in the media root's Drawings folder, in a
+    // Video style that shows drawings whole (never in Classic: a drawing is
+    // then a picture like any other, on the old paths).
+    bool ShownWholeAsDrawing(string mediaName)
+    {
+        if (!VideoStyle.Active.DrawingsShownWhole || string.IsNullOrWhiteSpace(mediaName)) return false;
+        if (MediaMotionMath.KindFor(mediaName) != MediaMotionMath.ShotKind.Photo) return false;   // a screenshot keeps its own rules
+        string path = null;
+        try { path = ResolveImagePath(mediaName); } catch (System.ArgumentException) { }
+        if (path == null) return false;
+        string folder = System.IO.Path.GetFileName(System.IO.Path.GetDirectoryName(path));
+        return string.Equals(folder, (drawingsSubfolder ?? "").Trim(), System.StringComparison.OrdinalIgnoreCase);
+    }
 
     // How much of the frame this media takes at full frame: all of it, except
     // an article (not an explicit ,Scroll) where the take's Video style says less.
@@ -1509,6 +1524,17 @@ public partial class MediaPresentationSystem
                     mediaPushMax = MediaMotionMath.ArticlePushInMax;
                     shown = "an article: its top kept";
                 }
+            }
+            else if (isImage && ShownWholeAsDrawing(marker.mediaName))
+            {
+                // One of the creator's drawings, in a Video style that never
+                // crops them: fitted inside the frame, on the page (a drawing
+                // of the frame's own shape fills it exactly).
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+                rt.anchoredPosition = Vector2.zero;
+                rt.sizeDelta = MediaMotionMath.ContainSize(slotW, slotH, tex.width, tex.height);
+                shown = $"a drawing, whole: {rt.sizeDelta.x / slotW:P0} × {rt.sizeDelta.y / slotH:P0} of the frame";
             }
             else mediaCoverUv = MediaMotionMath.CoverUv(aspect, slotW / slotH);
             if (mediaMotion == MediaMotion.None && isImage && MediaPushesIn) mediaMotion = MediaMotion.PushIn;

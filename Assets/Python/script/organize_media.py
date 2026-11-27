@@ -6,7 +6,7 @@ organize_media.py
 Sort the media root's unsorted files into their proper subfolders, creating
 any folder that is missing:
 
-    BRoll/   Images/   CEO/   TwitterPosts/   Flags/   Logos/
+    BRoll/   Images/   CEO/   TwitterPosts/   Flags/   Logos/   Drawings/
 
 The app (MediaPresentationSystem.cs) looks a media name up in EVERY one of
 these folders, so moving a file never changes a script tag. This is pure
@@ -15,7 +15,7 @@ housekeeping so each folder means what its name says.
 WHAT COUNTS AS UNSORTED (the "inbox")
     - files sitting directly in the root
     - files in Images/
-    Files already in BRoll/, CEO/, TwitterPosts/, Flags/ and Logos/ are
+    Files already in BRoll/, CEO/, TwitterPosts/, Flags/, Logos/ and Drawings/ are
     trusted and left alone, with one exception: a file of the wrong KIND
     (a video in an image folder, an image in BRoll/) is moved by kind.
 
@@ -63,7 +63,7 @@ import sys
 from pathlib import Path
 
 # --- Layout: kept in sync with MediaPresentationSystem.cs --------------------
-FOLDERS = ["BRoll", "Images", "CEO", "TwitterPosts", "Flags", "Logos"]
+FOLDERS = ["BRoll", "Images", "CEO", "TwitterPosts", "Flags", "Logos", "Drawings"]
 INBOX = {"", "Images"}                     # "" = the root itself
 IMAGE_EXTS = {".png", ".jpg", ".jpeg"}
 VIDEO_EXTS = {".mp4", ".mov", ".webm", ".avi"}

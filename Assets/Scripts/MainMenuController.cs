@@ -16,7 +16,7 @@ using MugsTech.Style;
 ///   - A text field for the Python pre-processor output folder. ScriptFileReader
 ///     reads the same PlayerPrefs key and overrides its own pythonOutputFolder.
 ///   - A text field + Browse button for the external media root folder. Its
-///     BRoll / Images / CEO / TwitterPosts / Flags / Logos subfolders are
+///     BRoll / Images / CEO / TwitterPosts / Flags / Logos / Drawings subfolders are
 ///     created automatically, so one path is all the user sets.
 ///     MediaPresentationSystem reads the same PlayerPrefs key and overrides
 ///     its own externalMediaRoot.
@@ -922,7 +922,7 @@ public partial class MainMenuController : MonoBehaviour
             ? current
             : "";
         string picked = TryPickFolderPath(
-            "Pick media folder (BRoll / Images / CEO / TwitterPosts / Flags / Logos are created inside it)", startDir);
+            "Pick media folder (BRoll / Images / CEO / TwitterPosts / Flags / Logos / Drawings are created inside it)", startDir);
         if (string.IsNullOrEmpty(picked)) return;
         OnMediaRootChanged(picked);
     }

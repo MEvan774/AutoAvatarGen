@@ -392,10 +392,29 @@ reports `videoStyle`.
   `{Position:Off}` written with it is not held for it.
 - **Hand-drawn's own fields** (Settings ▸ *Hand-drawn style*, built in
   `MainMenuController.HandDrawn.cs`): `AutoAvatarGen.HandDrawn.PageColor`
-  and `.Accent` ("#RRGGBB", default #FBF9F4 / #ED1C24) and `.FontFile` (a
+  and `.Accent` ("#RRGGBB", default #FBF9F4 / #ED1C24), `.FontFile` (a
   .ttf / .otf; `Style/VideoStyleFont` builds a dynamic TMP asset with the
-  cards' own fonts as its fallback table, so ≠ ≈ → × still render). Read in
-  `BeginTake`; they do nothing in Classic. **`VideoStyle.Active` is Classic
+  cards' own fonts as its fallback table, so ≠ ≈ → × still render) and
+  `.PresenterFolder`. Read in `BeginTake`; they do nothing in Classic.
+- **The style's presenter folder** holds one image per emotion name
+  (`Neutral.png`, `Smirk.png`, …; any case; .png / .jpg / .jpeg). The rules
+  are `Style/StylePresenter.Resolve` (pure): not set, not there, no images
+  or no `Neutral` → the current presenter; an emotion without an image shows
+  the folder's Neutral and is named in ONE warning; an image for a new name
+  becomes an emotion. `VisualsRuntimeApplier.ApplyStylePresenter` loads them
+  after the preset's and hands them to
+  `HybridAvatarSystem.ReplaceEmotionSprites`, which — unlike
+  `ApplyEmotionOverrides` — keeps the baseline height, so a drawing of any
+  pixel size stands as tall as the current presenter. No `PresenterShadow`
+  is added where nothing casts a shadow.
+- **`Drawings/`** is the seventh media subfolder (`drawingsSubfolder`,
+  created with the others; `generate_media_library.py` and
+  `organize_media.py` mirror it). It is searched LAST of the image folders —
+  a name that resolved before the folder existed resolves to the same file.
+  Both styles. In Hand-drawn a drawing at full frame is shown WHOLE
+  (`ShownWholeAsDrawing` → `MediaMotionMath.ContainSize`, fitted inside the
+  frame, never cropped; a screenshot name keeps its own rules); in Classic
+  it is a photo on the old paths. **`VideoStyle.Active` is Classic
   outside a take** (`EndTake` when the menu loads): the menus are never
   restyled.
 

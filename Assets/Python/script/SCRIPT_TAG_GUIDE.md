@@ -82,7 +82,7 @@ Paste this whole file to the model before asking it to write a script, or keep i
 
 **Legend — does the tag need a real asset to exist?**
 - ✅ **Self-contained — always works.** The tag carries its own text; nothing external to resolve. Safe to use anytime.
-- 📁 **Needs a real file on disk.** The `name` is a filename (no extension) in a media folder — `Image`/`BigImage` → any image folder under the media root (`Images/`, `CEO/`, `TwitterPosts/`, `Flags/`, `Logos/`); `Video` → `BRoll/`. The folder is never part of the name — just the file name. Use only names from `MEDIA_LIBRARY.md`.
+- 📁 **Needs a real file on disk.** The `name` is a filename (no extension) in a media folder — `Image`/`BigImage` → any image folder under the media root (`Images/`, `CEO/`, `TwitterPosts/`, `Flags/`, `Logos/`, `Drawings/`); `Video` → `BRoll/`. The folder is never part of the name — just the file name. Use only names from `MEDIA_LIBRARY.md`.
 - 🎬 **Needs a real entry in the Unity `ContentCardAssets` asset** (a *different* place from the disk folders). `Logo`/`BigMedia` → a configured company logo; `BRoll` → a configured clip description. Use only names confirmed in `MEDIA_LIBRARY.md` / Unity.
 
 If you don't have a confirmed name for a 📁 or 🎬 tag, use a ✅ card instead — see §4 *"Media & asset cards — names must be real"*.
@@ -395,7 +395,7 @@ There are **two separate places** a name can resolve against, and they do **not*
 
 | Tag | Resolves against | `name` is… |
 |---|---|---|
-| `{Image:name}` 📁 | disk folders `Images/`, `CEO/`, `TwitterPosts/`, `Flags/`, `Logos/` (searched in that order) | an image **filename**, no extension (e.g. `privacy_headline`) |
+| `{Image:name}` 📁 | disk folders `Images/`, `CEO/`, `TwitterPosts/`, `Flags/`, `Logos/`, `Drawings/` (searched in that order) | an image **filename**, no extension (e.g. `privacy_headline`) |
 | `{BigImage:name}` 📁 | the same image folders as `{Image:}` | an image **filename**, no extension |
 | `{Video:name}` 📁 | disk folder `BRoll/` | a video **filename**, no extension |
 | `{Logo:name}` 🎬 | the Unity **`ContentCardAssets`** asset (logo list) | a configured **company name** (case-insensitive) |
@@ -410,7 +410,7 @@ Rules for every 📁 / 🎬 tag:
 ---
 
 ### Image — `{Image:name}` or `{Image:name,seconds}`  📁
-Shows an image in the media area. `name` is the file name (**extension omitted**) found in any of the image folders under the media root (`Images/`, `CEO/`, `TwitterPosts/`, `Flags/`, `Logos/` — the folder itself is never written in the tag) — see *"Media & asset cards"* above; use a real name from `MEDIA_LIBRARY.md`. Duration optional — defaults to **3s**.
+Shows an image in the media area. `name` is the file name (**extension omitted**) found in any of the image folders under the media root (`Images/`, `CEO/`, `TwitterPosts/`, `Flags/`, `Logos/`, `Drawings/` — the folder itself is never written in the tag) — see *"Media & asset cards"* above; use a real name from `MEDIA_LIBRARY.md`. Duration optional — defaults to **3s**.
 
 **Choosing a side — optional `,Left` / `,Right` (last value).** Like the side content cards, the image sits on the **left** of the screen by default and slides in from that side with the same eased overshoot entry the cards use. Append `,Left` or `,Right` as the **final** value to pick the side it rests on (and slides in from) — `,Right` mirrors the media slot to the right of the screen. Place the presenter on the opposite side (`{Position:...}`) so they don't overlap it.
 ```
@@ -850,6 +850,8 @@ What Hand-drawn looks like, for the same tags:
 - **Cards** are drawn like Paint's shape tools: a white box with a solid black outline, square corners, no shadow. One accent — red — and everything else in black: the second bar of a `Compare`, the other series of a `Graph`, older `Timeline` nodes, an up arrow on a `Stat` (a down arrow is red). A highlighter is the red, see-through.
 - **Full-screen cards sit on the page**, not over a dimmed scene: `BigText`, `BigImage`, `BigMedia`, `Versus`, a `,bigCenter` headline, `Clipping`, a `,Wide` `Timeline`, `Graph` and a `{Pop}` phrase. Mugs is not seen behind them. `{Position:…,Over}` still puts him in front; nothing dims.
 - **Images**: no shadow. An `article_…` capture is a sheet on the page (90 % of the frame, thin black outline) that starts on its top and pages down; an `x_post_…` is shown whole with the same outline.
+- **Your own drawings** go in the media root's **`Drawings/`** folder and are shown with a plain `{Image:name}` like any other image — in both styles (`Drawings/` is searched last, so a name that also exists in an older folder still resolves there). In Hand-drawn a drawing shown full frame (Mugs `Off`, peeking or leaning) is **never cropped**: it is fitted inside the frame, on the page — a 16:9 drawing fills the frame exactly. In Classic it behaves like any photo.
+- **The presenter** can have his own hand-drawn images: a folder with one image per emotion name (`Neutral.png`, `Smirk.png`, …), set in the app's Settings. The emotion tags stay the same; an emotion with no image in that folder shows `Neutral`. He casts no shadow.
 - **No automatic layer**: no captions, no on-screen chapter title, no `{Echo}` (the tag is harmless). `{Timestamp:"…"}` still makes the YouTube chapters.
 
 - **The one-second rule goes away.** *"Don't close a beat within a second of a move"* (§4 *Character position*) is about waiting for him to land. In Hand-drawn nothing waits, so a card opened on the same word as a `{Position:…}` is up on that frame.

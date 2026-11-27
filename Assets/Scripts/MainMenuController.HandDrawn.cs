@@ -14,6 +14,8 @@ using UnityEngine.UI;
 /// </summary>
 public partial class MainMenuController
 {
+    TMP_InputField handDrawnPresenterInput;
+    Button         handDrawnPresenterBrowseButton;
     TMP_InputField handDrawnFontInput;
     Button         handDrawnFontBrowseButton;
     TMP_InputField handDrawnPageInput;
@@ -21,6 +23,8 @@ public partial class MainMenuController
 
     void EnsureHandDrawnControls()
     {
+        if (handDrawnPresenterInput == null)
+            BuildPathControls("HandDrawnPresenter", out handDrawnPresenterInput, out handDrawnPresenterBrowseButton);
         if (handDrawnFontInput == null)
             BuildPathControls("HandDrawnFont", out handDrawnFontInput, out handDrawnFontBrowseButton);
 
@@ -34,6 +38,15 @@ public partial class MainMenuController
 
     void WireHandDrawnRows()
     {
+        if (handDrawnPresenterInput != null)
+        {
+            handDrawnPresenterInput.onEndEdit.AddListener(OnHandDrawnPresenterChanged);
+            handDrawnPresenterInput.text = PlayerPrefs.GetString(VideoStyle.PresenterFolderPrefKey, "");
+            MarkField(handDrawnPresenterInput, FolderProblem(handDrawnPresenterInput.text));
+        }
+        if (handDrawnPresenterBrowseButton != null)
+            handDrawnPresenterBrowseButton.onClick.AddListener(OnHandDrawnPresenterBrowseClicked);
+
         if (handDrawnFontInput != null)
         {
             handDrawnFontInput.onEndEdit.AddListener(OnHandDrawnFontChanged);
@@ -60,10 +73,31 @@ public partial class MainMenuController
     // A path typed without clicking out still counts (FlushPathFields).
     void FlushHandDrawnFields()
     {
+        if (handDrawnPresenterInput != null) OnHandDrawnPresenterChanged(handDrawnPresenterInput.text);
         if (handDrawnFontInput != null) OnHandDrawnFontChanged(handDrawnFontInput.text);
         if (handDrawnPageInput != null) OnHandDrawnColourChanged(handDrawnPageInput, VideoStyle.PageColorPrefKey, handDrawnPageInput.text);
         if (handDrawnAccentInput != null) OnHandDrawnColourChanged(handDrawnAccentInput, VideoStyle.AccentPrefKey, handDrawnAccentInput.text);
     }
+
+    // ---- The presenter's image folder ---------------------------------------------------
+
+    void OnHandDrawnPresenterChanged(string value)
+    {
+        string trimmed = string.IsNullOrWhiteSpace(value) ? "" : value.Trim();
+        SaveOrClear(VideoStyle.PresenterFolderPrefKey, trimmed);
+        if (handDrawnPresenterInput != null && handDrawnPresenterInput.text != trimmed) handDrawnPresenterInput.text = trimmed;
+        MarkField(handDrawnPresenterInput, FolderProblem(trimmed));
+    }
+
+    void OnHandDrawnPresenterBrowseClicked()
+    {
+        string current = handDrawnPresenterInput != null ? handDrawnPresenterInput.text : "";
+        string startDir = !string.IsNullOrWhiteSpace(current) && Directory.Exists(current) ? current : "";
+        string picked = TryPickFolderPath("Pick the Hand-drawn presenter's image folder (Neutral.png, Smirk.png, …)", startDir);
+        if (!string.IsNullOrEmpty(picked)) OnHandDrawnPresenterChanged(picked);
+    }
+
+    static bool FolderProblem(string path) => !string.IsNullOrWhiteSpace(path) && !Directory.Exists(path.Trim());
 
     // ---- The font file ------------------------------------------------------------------
 
@@ -141,7 +175,7 @@ public partial class MainMenuController
 
     void BuildHandDrawnSettings(Transform window)
     {
-        if (handDrawnFontInput == null && handDrawnPageInput == null) return;
+        if (handDrawnPresenterInput == null && handDrawnFontInput == null && handDrawnPageInput == null) return;
 
         var divider = UITheme.NewRect("HandDrawnDivider", window).gameObject.AddComponent<Image>();
         divider.color = UITheme.Divider;
@@ -149,6 +183,8 @@ public partial class MainMenuController
 
         UITheme.MakeText(window, "HandDrawnHeading", "Hand-drawn style", UITheme.TextRole.Heading);
 
+        FolderRow(window, "Presenter", handDrawnPresenterInput, handDrawnPresenterBrowseButton, "Blank = the current presenter",
+            "A folder with one image per emotion name (Neutral.png, Smirk.png, …). An emotion without an image shows Neutral.");
         FolderRow(window, "Font file", handDrawnFontInput, handDrawnFontBrowseButton, "Blank = the cards' own font",
             "A .ttf or .otf for card text when Video style is Hand-drawn. Glyphs it lacks come from the cards' own font.");
 

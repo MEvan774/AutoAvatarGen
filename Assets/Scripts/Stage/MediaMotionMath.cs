@@ -257,6 +257,20 @@ namespace MugsTech.Stage
             return ArticleTopHoldSeconds + 2f * each + Mathf.Max(0f, (travelFrames - peak * each) / peak);
         }
 
+        // -- A picture shown whole --
+
+        /// <summary>
+        /// The size of an image fitted INSIDE a slot — as large as it goes
+        /// with nothing cropped (a picture of the slot's own shape fills it).
+        /// </summary>
+        public static Vector2 ContainSize(float slotWidth, float slotHeight, float imageWidth, float imageHeight)
+        {
+            if (slotWidth <= 0f || slotHeight <= 0f || imageWidth <= 0f || imageHeight <= 0f)
+                return new Vector2(Mathf.Max(0f, slotWidth), Mathf.Max(0f, slotHeight));
+            float scale = Mathf.Min(slotWidth / imageWidth, slotHeight / imageHeight);
+            return new Vector2(imageWidth * scale, imageHeight * scale);
+        }
+
         // -- Page-down cuts (a Video style without motion) --
 
         /// <summary>A page-down jump brings in at most this much new page, in frame heights: the rest overlaps, so the eye keeps its place.</summary>

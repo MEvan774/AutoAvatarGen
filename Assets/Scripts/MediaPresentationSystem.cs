@@ -213,6 +213,9 @@ public partial class MediaPresentationSystem : MonoBehaviour
     public string flagsSubfolder = "Flags";
     [Tooltip("Subfolder under the root that holds company logos. Searched by {Image:} after Flags.")]
     public string logosSubfolder = "Logos";
+    [Tooltip("Subfolder under the root that holds the creator's own hand-drawn images. Searched by {Image:} " +
+             "LAST of the image folders, so no name that resolved before this folder existed resolves differently.")]
+    public string drawingsSubfolder = "Drawings";
 
     [Tooltip("How long a {Video:} clip may spend preparing before it is given up on. " +
              "The clip counts as an on-screen visual for the whole prepare, so an " +
@@ -2786,8 +2789,8 @@ public partial class MediaPresentationSystem : MonoBehaviour
     // -----------------------------------------------------------------------
     // External-folder layout and resolution.
     //
-    // One root, six subfolders (BRoll / Images / CEO / TwitterPosts / Flags /
-    // Logos). A media name is looked up in EVERY subfolder — the tag's own
+    // One root, seven subfolders (BRoll / Images / CEO / TwitterPosts / Flags /
+    // Logos / Drawings). A media name is looked up in EVERY subfolder — the tag's own
     // kind first ({Image:} starts at Images, {Video:} at BRoll), then the
     // rest in a fixed order, then the root itself — so a file only has to be
     // somewhere under the root to resolve, and sorting it into the right
@@ -2805,11 +2808,12 @@ public partial class MediaPresentationSystem : MonoBehaviour
     /// from. Same defaults as the fields above.
     /// </summary>
     public static readonly string[] DefaultMediaSubfolders =
-        { "BRoll", "Images", "CEO", "TwitterPosts", "Flags", "Logos" };
+        { "BRoll", "Images", "CEO", "TwitterPosts", "Flags", "Logos", "Drawings" };
 
     // The same default names split by kind, in search order — what the fields
     // above default to (and what SampleScene keeps).
-    static readonly string[] DefaultImageSubfolders = { "Images", "CEO", "TwitterPosts", "Flags", "Logos" };
+    // (Drawings is last on purpose: a name found in an older folder is still found there.)
+    static readonly string[] DefaultImageSubfolders = { "Images", "CEO", "TwitterPosts", "Flags", "Logos", "Drawings" };
     static readonly string[] DefaultVideoSubfolders = { "BRoll" };
 
     // mediaFolderPath's default — the Resources fallback both lookups end at.
@@ -2817,7 +2821,7 @@ public partial class MediaPresentationSystem : MonoBehaviour
 
     /// <summary>Image subfolders in {Image:} / {BigImage:} search order.</summary>
     string[] ImageSubfolders =>
-        new[] { imagesSubfolder, ceoSubfolder, twitterPostsSubfolder, flagsSubfolder, logosSubfolder };
+        new[] { imagesSubfolder, ceoSubfolder, twitterPostsSubfolder, flagsSubfolder, logosSubfolder, drawingsSubfolder };
 
     /// <summary>Video subfolders in {Video:} search order.</summary>
     string[] VideoSubfolders => new[] { bRollSubfolder };
@@ -2898,6 +2902,15 @@ public partial class MediaPresentationSystem : MonoBehaviour
             return false; // a character no path may hold — nothing can match it
         }
     }
+
+    /// <summary>
+    /// The file an {Image:} / {BigImage:} name resolves to under
+    /// <paramref name="root"/> with the default folder names, or null — the
+    /// same search order the player uses (Images, CEO, TwitterPosts, Flags,
+    /// Logos, Drawings, then BRoll and the root). For tools and the self-tests.
+    /// </summary>
+    public static string FindImageInRoot(string root, string mediaName) =>
+        FindInMediaRoot(root, mediaName, ImageExtensions, DefaultImageSubfolders, DefaultVideoSubfolders);
 
     // Preferred subfolders first, then the remaining ones, then the root.
     static string FindInMediaRoot(string root, string mediaName, string[] extensions,

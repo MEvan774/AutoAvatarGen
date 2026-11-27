@@ -33,6 +33,8 @@ public static partial class TtsPipelineSelfTests
         Style_ClippingLiesOnThePileAtOnce(log);
         Style_HandDrawnLook(log);
         Style_HexColours(log);
+        Style_PresenterFolderRules(log);
+        Style_DrawingsFolderIsSearchedLast(log);
         Style_Engine_CardsAreWholeOnTheirFrame(log);
         Style_Engine_PaintLook(log);
         Style_Engine_FontFallsBackToTheCardFont(log);
@@ -180,6 +182,77 @@ public static partial class TtsPipelineSelfTests
         VideoStyleProfile blank = h.With(null, null, "  ");
         log.AreEqual(h.PageColor, blank.PageColor, "no chosen page: the default");
         log.AreEqual("", blank.FontFile, "no chosen font: the cards' own");
+    }
+
+    // The style's presenter folder: unused when unset, empty or without a
+    // Neutral; a missing emotion shows Neutral and is named.
+    static void Style_PresenterFolderRules(Log log)
+    {
+        var emotions = new List<string> { "Neutral", "Excited", "Smirk", "EyebrowRaised" };
+
+        log.IsTrue(!StylePresenter.Resolve("", null, emotions).Used, "no folder set: the current presenter");
+        log.IsTrue(!StylePresenter.Resolve("/p", null, emotions).Used, "a folder that isn't there: the current presenter");
+        log.IsTrue(!StylePresenter.Resolve("/p", new string[0], emotions).Used, "an empty folder: the current presenter");
+        log.IsTrue(!StylePresenter.Resolve("/p", new[] { "/p/notes.txt", "/p/Neutral.psd" }, emotions).Used, "a folder with no images: the current presenter");
+        StylePresenter.Plan noNeutral = StylePresenter.Resolve("/p", new[] { "/p/Smirk.png" }, emotions);
+        log.IsTrue(!noNeutral.Used && noNeutral.Why.Contains("Neutral"), "images but no Neutral: the current presenter, and the reason says so");
+
+        StylePresenter.Plan plan = StylePresenter.Resolve("/p",
+            new[] { "/p/Neutral.png", "/p/smirk.JPG", "/p/Excited.jpeg", "/p/Shrug.png", "/p/readme.txt" }, emotions);
+        log.IsTrue(plan.Used, "a folder with a Neutral is used");
+        log.AreEqual("/p/Neutral.png", plan.Images["Neutral"], "Neutral has its image");
+        log.AreEqual("/p/Excited.jpeg", plan.Images["Excited"], "a .jpeg counts");
+        log.AreEqual("/p/smirk.JPG", plan.Images["Smirk"], "the file's name is matched in any case, under the emotion's own spelling");
+        log.AreEqual("/p/Neutral.png", plan.Images["EyebrowRaised"], "an emotion without an image shows the folder's Neutral");
+        log.AreEqual("EyebrowRaised", string.Join(",", plan.Missing), "…and is the one named in the warning");
+        log.AreEqual("/p/Shrug.png", plan.Images["Shrug"], "an image for a new name becomes an emotion a script can fire");
+        log.AreEqual(4, plan.OwnImages, "four emotions have their own image");
+        log.IsTrue(!plan.Images.ContainsKey("readme"), "a file that is no image is ignored");
+
+        StylePresenter.Plan twice = StylePresenter.Resolve("/p", new[] { "/p/Neutral.png", "/p/neutral.jpg" }, emotions);
+        log.AreEqual("/p/Neutral.png", twice.Images["Neutral"], "two files for one name: the first in name order, every take the same");
+        log.AreEqual(3, twice.Missing.Count, "…and the other three emotions are on Neutral");
+    }
+
+    // Drawings/ is in the resolver's list, last of the image folders: a name
+    // that resolved before the folder existed resolves to the same file.
+    static void Style_DrawingsFolderIsSearchedLast(Log log)
+    {
+        log.IsTrue(System.Array.IndexOf(MediaPresentationSystem.DefaultMediaSubfolders, "Drawings") >= 0, "Drawings is one of the media root's folders (created with the others)");
+
+        string root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "aag_style_selftest_" + System.Guid.NewGuid().ToString("N"));
+        try
+        {
+            foreach (string sub in new[] { "Images", "Logos", "Drawings", "BRoll" })
+                System.IO.Directory.CreateDirectory(System.IO.Path.Combine(root, sub));
+            string P(string sub, string file) => System.IO.Path.Combine(root, sub, file);
+            System.IO.File.WriteAllText(P("Drawings", "my_sketch.png"), "x");
+            System.IO.File.WriteAllText(P("Drawings", "apple.png"), "x");
+            System.IO.File.WriteAllText(P("Logos", "apple.png"), "x");
+            System.IO.File.WriteAllText(P("Drawings", "chart.png"), "x");
+            System.IO.File.WriteAllText(P("Images", "chart.jpg"), "x");
+            System.IO.File.WriteAllText(P("Drawings", "loose.png"), "x");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(root, "loose.png"), "x");
+
+            log.AreEqual(P("Drawings", "my_sketch.png"), MediaPresentationSystem.FindImageInRoot(root, "my_sketch"), "{Image:my_sketch} finds Drawings/my_sketch.png (no folder in the tag)");
+            log.AreEqual(P("Logos", "apple.png"), MediaPresentationSystem.FindImageInRoot(root, "apple"), "a name that is also in Logos/ still resolves there");
+            log.AreEqual(P("Images", "chart.jpg"), MediaPresentationSystem.FindImageInRoot(root, "chart"), "…and one that is also in Images/ resolves there");
+            log.AreEqual(P("Drawings", "loose.png"), MediaPresentationSystem.FindImageInRoot(root, "loose"), "Drawings/ is still searched before the root itself");
+            log.IsTrue(MediaPresentationSystem.MediaNameResolves(root, "my_sketch", video: false), "the TTS panel's tag check finds a drawing too");
+            log.AreEqual(null, MediaPresentationSystem.FindImageInRoot(root, "not_there"), "a name that is nowhere resolves to nothing");
+        }
+        finally
+        {
+            try { System.IO.Directory.Delete(root, true); } catch { }
+        }
+
+        // Whole, never cropped: fitted inside the frame.
+        log.AreEqual(new Vector2(1920f, 1080f), MediaMotionMath.ContainSize(1920f, 1080f, 3840f, 2160f), "a 16:9 drawing fills the frame exactly");
+        log.AreEqual(new Vector2(1080f, 1080f), MediaMotionMath.ContainSize(1920f, 1080f, 800f, 800f), "a square drawing is as tall as the frame, the page at its sides");
+        log.AreEqual(new Vector2(1920f, 480f), MediaMotionMath.ContainSize(1920f, 1080f, 2000f, 500f), "a wide strip is as wide as the frame, the page above and below");
+        log.IsTrue(VideoStyle.HandDrawn.DrawingsShownWhole && !VideoStyle.Classic.DrawingsShownWhole, "drawings are shown whole in Hand-drawn; in Classic a drawing is a picture like any other");
+        log.AreEqual("", VideoStyle.Classic.PresenterFolder, "Classic has no presenter folder of its own");
+        log.AreEqual("/drawn/mugs", VideoStyle.HandDrawn.With(presenterFolder: " /drawn/mugs ").PresenterFolder, "Hand-drawn takes the chosen presenter folder");
     }
 
     static void Style_HexColours(Log log)
