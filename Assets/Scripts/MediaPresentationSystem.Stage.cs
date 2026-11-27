@@ -335,7 +335,9 @@ public partial class MediaPresentationSystem
         positionIsOver = false;
         if (handoverDim != null) handoverDim.FadeTo(false, 0f);
 
-        // The main-menu Side move, for the whole take.
+        // The take's Video style (decided when the take began — see
+        // VideoStyle.BeginTake) and the main-menu Side move, for the whole take.
+        Debug.Log($"[Stage] Video style: {VideoStyle.Active.Label}");
         sideMoveDash = StagePrefs.SideMoveIsDash;
         Debug.Log(sideMoveDash
             ? $"[Stage] Side move: Dash ({SideMoveSeconds:F2} s between Left, Right and Center)"

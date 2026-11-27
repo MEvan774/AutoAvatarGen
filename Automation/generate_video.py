@@ -11,6 +11,7 @@ Usage:
     python Automation/generate_video.py path/to/script.txt
     python Automation/generate_video.py script.txt --exe "C:/Builds/AutoAvatarGen.exe"
     python Automation/generate_video.py script.txt --timeout-min 120
+    python Automation/generate_video.py script.txt --style handdrawn
 
 The player executable is resolved in this order:
     1. --exe argument
@@ -131,6 +132,9 @@ def main():
     ap.add_argument("--exe", help="Path to the built AutoAvatarGen player exe")
     ap.add_argument("--timeout-min", type=float, default=90.0,
                     help="Overall deadline for the run (default: 90)")
+    ap.add_argument("--style", choices=["classic", "handdrawn"],
+                    help="Video style for THIS run only (default: the app's saved "
+                         "main-menu choice). The saved choice is not changed.")
     args = ap.parse_args()
 
     script = Path(args.script).expanduser().resolve()
@@ -153,6 +157,8 @@ def main():
         "--auto-timeout-sec", str(int(timeout_sec)),
         "-logFile", str(player_log),
     ]
+    if args.style:
+        cmd += ["--auto-style", args.style]
 
     log(f"Script : {script}")
     log(f"Player : {exe}")

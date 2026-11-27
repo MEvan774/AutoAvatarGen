@@ -57,7 +57,8 @@ python Automation/generate_video.py path\to\script.txt
 
 Real GPU rendering is required, so the window opens and a run takes about the
 video's length; there is no true `-batchmode` mode. Each run spends ElevenLabs
-credits. One run at a time. The result JSON's `voiceModel` / `voiceStability`
+credits. One run at a time. `--style classic|handdrawn` picks the Video style
+for that run only. The result JSON's `voiceModel` / `voiceStability`
 are read from the generation's `render_manifest.json` — the voice the take was
 rendered with, so a reused v3 generation says v3 whatever the setting is.
 
@@ -282,6 +283,35 @@ before any card or media parser sees the script).
 - **A new tag still needs all of**: runtime parser, `KnownMarkers`,
   `_ALL_MARKERS`, both `StampMarker`s, `TagOnlyRetimer.UnstampDuration` when
   it has a `D=` slot, the guide — `Tier4_*` in the self-tests is the template.
+
+## Video style (Classic / Hand-drawn)
+
+A whole video is made in one **Video style**: *Classic* (the look of every
+video so far, and the default) or *Hand-drawn*. Chosen in the main menu
+(*Video style*, the first row of the Look card; PlayerPref
+`AutoAvatarGen.VideoStyle`, 0 / absent = Classic, 1 = Hand-drawn), or for one
+automated run with `--auto-style classic|handdrawn` (`generate_video.py
+--style`), which is held in memory (`VideoStyle.RunOverride`) and never
+written to the pref; any other word fails the run at stage `setup`. No tag and
+no keyword names a style — the same script works in both. The result JSON
+reports `videoStyle`.
+
+- **One profile, asked — never `if (handDrawn)`.** `Style/VideoStyle.cs`
+  (pure): the take's `VideoStyleProfile` (`VideoStyle.Active`) answers what
+  the systems ask — `Motion(seconds)`, `PositionCuts(cut)`, … **Classic
+  answers every question with what the code did before the question
+  existed** (a number comes back unchanged, a switch keeps its value);
+  `Style_ClassicIsPassThrough` holds that. Something new that differs by
+  style is a new question on the profile whose Classic answer is the old
+  constant — and a line in that test.
+- **Read once per take, before the scene loads**: `VideoStyle.BeginTake()` in
+  `RecordingSession.Begin()`. Not in `BeginStageRun`, where Side move is read:
+  the presenter's shadow, the card animator and the backdrop are built while
+  the recording scene loads, before any script is parsed. `BeginStageRun`
+  logs it; nothing re-reads the pref during a take.
+- The menu row is built at runtime like Side move (`MainMenuController.Stage.cs`)
+  and sits in the Look card, which had room for exactly one more row
+  (measured: 768 of 784 px with it; the Sound card's column would need 829).
 
 ## Hard-won constraints (do not undo)
 

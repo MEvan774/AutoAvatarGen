@@ -94,6 +94,7 @@ public static partial class TtsPipelineSelfTests
         RunClippingGroup(log);
         RunGraphGroup(log);
         RunVoiceGroup(log);
+        RunStyleGroup(log);
 
         log.Report();
     }

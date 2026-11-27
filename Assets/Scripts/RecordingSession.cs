@@ -134,6 +134,10 @@ public class RecordingSession : MonoBehaviour
         if (Instance != null)
             Instance.DisposeSession();
 
+        // The take's Video style is decided here, once, BEFORE the recording
+        // scene loads: that scene's objects ask it as they wake.
+        MugsTech.Style.VideoStyle.BeginTake();
+
         GameObject host = new GameObject("RecordingSession");
         DontDestroyOnLoad(host);
         Instance = host.AddComponent<RecordingSession>();

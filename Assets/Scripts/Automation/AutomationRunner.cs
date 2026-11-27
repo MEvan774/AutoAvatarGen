@@ -18,6 +18,11 @@ using Diag = System.Diagnostics;
 ///                     [--auto-result C:\jobs\ep12.result.json]
 ///                     [--auto-timeout-sec 5400]
 ///                     [--auto-reuse-generation &lt;generation folder&gt;]
+///                     [--auto-style classic|handdrawn]
+///
+/// --auto-style picks the Video style of THIS run's take (main menu ▸ Video
+/// style otherwise). It is held in memory only — the saved choice is not
+/// changed. Any other word fails the run at stage "setup", before TTS.
 ///
 /// With --auto-reuse-generation the TTS phase is replaced by the TTS panel's
 /// "Update Tags Only" (<see cref="TagOnlyUpdate.Apply"/>): the script's tags
@@ -59,6 +64,8 @@ public class AutomationRunner : MonoBehaviour
     // run_pipeline.py looks for this exact string in Assembly-CSharp.dll to
     // tell whether the build supports it — keep the spelling.
     const string ReuseArg   = "--auto-reuse-generation";
+    // The Video style of this run only (MugsTech.Style.VideoStyle.RunOverride).
+    const string StyleArg   = "--auto-style";
 
     const float DefaultTimeoutSec = 5400f; // 90 min — TTS + realtime take + mux headroom
 
@@ -81,6 +88,7 @@ public class AutomationRunner : MonoBehaviour
     string progressPath;
     string reuseGeneration;      // null = normal run (fresh TTS)
     string tagUpdateMessage;     // TagOnlyUpdate's outcome line, for the report
+    string badStyleArg;          // an --auto-style that isn't a style: the run fails at setup
     float  timeoutSec = DefaultTimeoutSec;
 
     DateTime startedUtc;
@@ -106,6 +114,13 @@ public class AutomationRunner : MonoBehaviour
         GameObject host = new GameObject("[AutomationRunner]");
         DontDestroyOnLoad(host);
         host.AddComponent<AutomationRunner>().Configure(args, script);
+    }
+
+    static bool HasArg(string[] args, string name)
+    {
+        foreach (string a in args)
+            if (string.Equals(a, name, StringComparison.OrdinalIgnoreCase)) return true;
+        return false;
     }
 
     static string GetArgValue(string[] args, string name)
@@ -138,6 +153,17 @@ public class AutomationRunner : MonoBehaviour
         if (!string.IsNullOrWhiteSpace(reuse))
             reuseGeneration = Path.GetFullPath(reuse.TrimEnd('/', '\\'));
 
+        // --auto-style: this run's Video style, in memory only (the main
+        // menu's saved choice stays as it is).
+        if (HasArg(args, StyleArg))
+        {
+            string style = GetArgValue(args, StyleArg);
+            if (MugsTech.Style.VideoStyle.TryParse(style, out MugsTech.Style.VideoStyleId id))
+                MugsTech.Style.VideoStyle.RunOverride = id;
+            else
+                badStyleArg = style ?? "";
+        }
+
         startedUtc      = DateTime.UtcNow;
         startedRealtime = Time.realtimeSinceStartup;
 
@@ -152,7 +178,9 @@ public class AutomationRunner : MonoBehaviour
 
         Debug.Log($"[Automation] Run started. script='{scriptPath}' result='{resultPath}' " +
                   $"timeout={timeoutSec}s" +
-                  (reuseGeneration != null ? $" reuse-generation='{reuseGeneration}'" : ""));
+                  (reuseGeneration != null ? $" reuse-generation='{reuseGeneration}'" : "") +
+                  (MugsTech.Style.VideoStyle.RunOverride.HasValue
+                      ? $" style={MugsTech.Style.VideoStyle.Of(MugsTech.Style.VideoStyle.RunOverride.Value).Name}" : ""));
         StartCoroutine(RunPipeline());
     }
 
@@ -175,6 +203,13 @@ public class AutomationRunner : MonoBehaviour
             yield break;
         }
 #endif
+
+        // ---- setup: --auto-style must name a style -------------------------
+        if (badStyleArg != null)
+        {
+            Finish(false, "setup", $"Unknown {StyleArg} '{badStyleArg}'. Use classic or handdrawn.");
+            yield break;
+        }
 
         // ---- setup: script text -----------------------------------------
         string scriptText;
@@ -543,6 +578,9 @@ public class AutomationRunner : MonoBehaviour
               .Append(", \"ledArrivals\": ").Append(onStage.LedArrivals)
               .Append(", \"shortenedLeads\": ").Append(onStage.ShortenedLeads)
               .Append("},\n");
+        // The Video style the take was made in (main menu ▸ Video style, or
+        // this run's --auto-style): "classic" or "handdrawn".
+        sb.Append("  \"videoStyle\": ").Append(JsonStr(MugsTech.Style.VideoStyle.ReportName)).Append(",\n");
         // The side move (main menu: "glide", the default, or "dash") and what
         // waited for Mugs to land because of it: how many cards, images and
         // clips were held, for how long in all, and the longest.

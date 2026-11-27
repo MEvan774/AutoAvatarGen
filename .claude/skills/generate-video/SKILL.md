@@ -48,4 +48,5 @@ On failure (exit 1) the wrapper prints the failing stage, the error, and the las
 ## What NOT to touch
 
 - Voice, visual style, avatar emotions and output folders all come from the app's saved settings — a run behaves exactly as if the user pressed Generate + Start in the UI. Don't try to change those from the command line; there are no flags for them by design.
+- The one exception is the **Video style** (main menu ▸ Video style: Classic or Hand-drawn): `--style classic|handdrawn` picks it for that run only and leaves the saved choice alone. Use it only when the user names a style; without the flag the run uses their saved choice. The result JSON's `videoStyle` says which one the take was made in.
 - Recordings land where the app is configured to save them (the `VIDEO:` path is authoritative — don't guess folders).

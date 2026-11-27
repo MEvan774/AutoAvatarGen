@@ -183,6 +183,9 @@ public partial class MainMenuController
         UITheme.MakeText(card, "Heading", "4   Look", UITheme.TextRole.Heading);
         Hint(card, "How the video looks. Each choice is saved as soon as you change it.");
 
+        // The look of the whole video comes first (MainMenuController.Stage.cs).
+        // Measured 2026-11-27: with this row the column needs 768 of its 784 px.
+        LookRow(card, "Video style",          videoStylePrevButton,          videoStyleLabel,          videoStyleNextButton);
         LookRow(card, "Background",           backgroundStylePrevButton,     backgroundStyleLabel,     backgroundStyleNextButton);
         LookRow(card, "Background mode",      backgroundModePrevButton,      backgroundModeLabel,      backgroundModeNextButton);
         LookRow(card, "Presenter transition", presenterTransitionPrevButton, presenterTransitionLabel, presenterTransitionNextButton);
