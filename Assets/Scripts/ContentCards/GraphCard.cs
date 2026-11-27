@@ -149,8 +149,7 @@ public class GraphCard : ContentCard
 
     protected override void BuildUI()
     {
-        dimEnvelope = new BigTextTypography.DimEnvelope(
-            BigTextTypography.DimAlpha(QualitySettings.activeColorSpace == ColorSpace.Linear));
+        dimEnvelope = NewDimEnvelope();
 
         // Full-screen dim — first child, so it renders behind everything.
         dim = ContentCardUIBuilder.CreateImage(rectTransform, "Dim", new Color(0f, 0f, 0f, 0f));
@@ -903,7 +902,7 @@ public class GraphCard : ContentCard
     {
         if (graph == null) return;
         bool shown = !float.IsNaN(shownAt);
-        float age = shown ? clock - shownAt : -1f;
+        float age = shown ? Settled(clock - shownAt) : -1f;   // (no card motion: the chart is drawn on its first frame)
         if (!closing) contentGroup.alpha = shown ? GraphMath.ContentAlphaAt(age) : 0f;
 
         // The chart starts once the card has landed.
@@ -978,6 +977,7 @@ public class GraphCard : ContentCard
     {
         dimEnvelope.Close(clock);
         entranceRunning = false; // on its way out: no idle drift to start
+        if (HideOnCut()) return;
 
         if (fast)
         {

@@ -824,6 +824,30 @@ With the main menu's **Captions in gaps** on (the default), the script's own spo
 - **Never over a zoom.** No caption during a `{Zoom:In}` run, the glide home or an extreme close-up, and the cold open's first line never gets one.
 - The upshot: a stretch with no visual for a sentence or two shows captions; a section packed with cards shows almost none. To keep a passage text-free, put a visual on it; to give it captions, leave it bare.
 
+### Video style — Classic or Hand-drawn (a main-menu choice, no tag)
+The whole video is made in one **Video style**, chosen in the app's main menu (*Video style*) or for one automated run with `--style classic|handdrawn`. **There is no tag and no keyword for it — write the script exactly the same way for both.** Everything else in this guide describes *Classic*. In *Hand-drawn* the same tags fire on the same words, but nothing moves: everything appears, changes place and leaves on a **cut**.
+
+| You write | Classic | Hand-drawn |
+|---|---|---|
+| `{Position:…}` — with `,Smooth`, or no 2nd word | he moves there (Glide or Dash between sides; pop-up, slide-out, peek, lean) | he is simply there on the tag's frame. **`,Smooth` is read as `,Cut`.** He never starts early, and nothing waits for him to land |
+| `{Position:…,Cut}` | a cut | a cut (the same) |
+| `{Position:…,Over}` | he pops up in front of what has the frame | he is in front of it on the tag's frame |
+| `{Zoom:In}`, `{Zoom:Out}`, a run's `,D=` release | a slow glide (~0.7 s) | a cut to that framing. A run still stacks its three steps |
+| `{Zoom:Pullback}` | snaps wide, drifts wider, snaps back | snaps wide, holds still, snaps back |
+| `{Zoom:Reset}`, `{Zoom:ExtremeIn}` / `ExtremeOut`, `{Black}` | cuts | cuts (the same) |
+| `{Transition:…}` | covers, changes the scene, reveals | **the same as Classic — transitions are not restyled.** Leave them out of a Hand-drawn script |
+| an emotion, `{Emotion,Style}` | the menu's transition, or the tag's | always a cut, whatever the tag says |
+| a card | slides and fades in, plays its entrance, fades out | **one tag, one frame**: everything the tag shows is there at once — the number counted, the bars full, the line drawn, the highlight on, the stamp down — and gone on the frame it ends |
+| a run (BigText line by line, logos one by one, Timeline nodes, Clipping sheets, `{Mark}`, `{BigMedia:Strike}`) | each item animates in on its word | each item is simply there on its word |
+| a wide `Quote` typing on | types as it is spoken (main menu ▸ *Type quotes on*) | the same — it follows that switch |
+| `{Image:}` / `{Video:}` | slides and fades in; a still pushes in slowly | on the tag's frame; no push-in |
+| a page that scrolls (an `article_…` capture, a tall `x_post_…`, `,Scroll`) | glides down | goes down in **page-down cuts** — a jump of at most 0.8 of the frame's height, at the moments the glide would be that far |
+| idle sway, idle camera drift | on (their switches) | off |
+
+- **The one-second rule goes away.** *"Don't close a beat within a second of a move"* (§4 *Character position*) is about waiting for him to land. In Hand-drawn nothing waits, so a card opened on the same word as a `{Position:…}` is up on that frame.
+- **Sounds**: the sound of a tag itself (a card, a BigText line, a clipping) plays in both styles. The sounds that belong to a *move* — the stage's whoosh and pop, a Stat's count-up clicks — are not heard in Hand-drawn: there is no move to carry them.
+- The render report (`--auto-script` result JSON) says which style a take was made in: `"videoStyle": "classic"` or `"handdrawn"`.
+
 ---
 
 ## 6. Complete worked example

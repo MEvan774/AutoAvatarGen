@@ -132,6 +132,8 @@ public class ExcerptCard : ContentCard, IMarkable
     public override void Show()
     {
         base.Show();
+        // No card motion in this take's Video style: the phrase is highlighted from the first frame.
+        if (!Animated) { TriggerHighlight(); return; }
         autoHighlightCoroutine = StartCoroutine(AutoHighlightFallback());
     }
 
@@ -176,7 +178,7 @@ public class ExcerptCard : ContentCard, IMarkable
         ownStart = startIdx;
 
         float elapsed = 0f;
-        while (elapsed < highlightWipeDuration)
+        while (elapsed < Anim(highlightWipeDuration))
         {
             elapsed += Time.deltaTime;
             float t = Mathf.Clamp01(elapsed / highlightWipeDuration);
@@ -246,17 +248,17 @@ public class ExcerptCard : ContentCard, IMarkable
         int newest = marks.Count;   // 0 = the tag's own highlight is the newest
         if (ownStart >= 0 && ownRevealed > 0)
         {
-            float strength = marks.Count > 0 ? DocumentTypography.EarlierAlphaAt(clock - marks[0].StartedAt) : 1f;
+            float strength = marks.Count > 0 ? DocumentTypography.EarlierAlphaAt(Settled(clock - marks[0].StartedAt)) : 1f;
             spans.Add((ownStart, ownRevealed, strength));
         }
         for (int i = 0; i < marks.Count; i++)
         {
             Span m = marks[i];
-            float t = highlightWipeDuration > 0f ? Mathf.Clamp01((clock - m.StartedAt) / highlightWipeDuration) : 1f;
+            float t = highlightWipeDuration > 0f ? Mathf.Clamp01(Settled(clock - m.StartedAt) / highlightWipeDuration) : 1f;
             t = 1f - (1f - t) * (1f - t);
             int shown = Mathf.Clamp(Mathf.RoundToInt(t * m.Length), 0, m.Length);
             if (shown <= 0) continue;
-            float strength = i + 1 < newest ? DocumentTypography.EarlierAlphaAt(clock - marks[i + 1].StartedAt) : 1f;
+            float strength = i + 1 < newest ? DocumentTypography.EarlierAlphaAt(Settled(clock - marks[i + 1].StartedAt)) : 1f;
             spans.Add((m.Start, shown, strength));
         }
         spans.Sort((x, y) => x.start.CompareTo(y.start));

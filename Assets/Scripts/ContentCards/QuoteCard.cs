@@ -301,7 +301,7 @@ public class QuoteCard : ContentCard
 
     public override void Show()
     {
-        if (quoteMark != null)
+        if (quoteMark != null && Animated)
         {
             quoteMark.localScale = Vector3.one * 0.95f;
             quoteMark.DOScale(Vector3.one, FadeInDuration).SetEase(Ease.OutQuad);

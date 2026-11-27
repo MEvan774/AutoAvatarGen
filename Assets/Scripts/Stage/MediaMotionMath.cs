@@ -257,6 +257,31 @@ namespace MugsTech.Stage
             return ArticleTopHoldSeconds + 2f * each + Mathf.Max(0f, (travelFrames - peak * each) / peak);
         }
 
+        // -- Page-down cuts (a Video style without motion) --
+
+        /// <summary>A page-down jump brings in at most this much new page, in frame heights: the rest overlaps, so the eye keeps its place.</summary>
+        public const float PageDownStepFrames = 0.8f;
+
+        /// <summary>How many jumps take a page <paramref name="travelFrames"/> frame heights down (0 when it has nowhere to go).</summary>
+        public static int PageDownSteps(float travelFrames) =>
+            travelFrames <= 1e-4f ? 0 : Mathf.Max(1, Mathf.CeilToInt(travelFrames / PageDownStepFrames - 1e-4f));
+
+        /// <summary>
+        /// A scroll as page-down cuts: the smooth scroll's
+        /// <paramref name="progress"/> (0 → 1) held on the nearest of
+        /// <see cref="PageDownSteps"/> equal stops. It starts on 0 (the top)
+        /// and ends on exactly 1 (the bottom); each jump falls halfway through
+        /// the stretch the smooth scroll spends on it — so the page is as far
+        /// down at the same moments, in jumps. Any of the scrolls feeds it: an
+        /// article's, a tall post's, an explicit ,Scroll.
+        /// </summary>
+        public static float PageDownProgress(float progress, float travelFrames)
+        {
+            int steps = PageDownSteps(travelFrames);
+            if (steps <= 0) return 0f;
+            return Mathf.Clamp01(Mathf.Floor(Mathf.Clamp01(progress) * steps + 0.5f) / steps);
+        }
+
         // -- An X post --
 
         /// <summary>A post shown whole takes at most this much of the frame's width…</summary>

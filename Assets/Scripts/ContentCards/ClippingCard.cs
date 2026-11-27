@@ -248,6 +248,7 @@ public class ClippingCard : ContentCard, IMarkable
         // A fresh run (Initialize is called once per card; this keeps a second call sane).
         for (int i = 0; i < run.Count; i++) sheets[i].Root.gameObject.SetActive(false);
         run.Reset();
+        run.Animated = Animated;
         IsClosing = false;
 
         // The first sheet. It waits above the frame until Show.
@@ -632,8 +633,8 @@ public class ClippingCard : ContentCard, IMarkable
         bool instant = run.IsInstant(index);
         foreach (Highlight h in s.Highlights)
         {
-            float since = ClippingTypography.StrokeAge(h.Own, instant, sinceLanding, h.Own ? 0f : run.Clock - h.StartAt);
-            float tint = ClippingTypography.TintAt(float.IsNaN(h.PaleAt) ? -1f : run.Clock - h.PaleAt);
+            float since = ClippingTypography.StrokeAge(h.Own, instant, sinceLanding, h.Own ? 0f : Settled(run.Clock - h.StartAt));
+            float tint = ClippingTypography.TintAt(float.IsNaN(h.PaleAt) ? -1f : Settled(run.Clock - h.PaleAt));
 
             int n = Mathf.Min(h.Rects.Count, h.Strokes.Count);
             for (int line = 0; line < n; line++)
@@ -655,6 +656,7 @@ public class ClippingCard : ContentCard, IMarkable
     public override void Hide(bool fast = false)
     {
         IsClosing = true;
+        if (HideOnCut()) return;
 
         if (fast)
         {

@@ -266,7 +266,9 @@ public class HybridAvatarSystem : MonoBehaviour
         // snapped it to wherever the sway had drifted to meanwhile. Letting the
         // sway run underneath keeps the motion continuous through and after the
         // transition.
-        if (enableIdleSway && pivot != null && (currentAnimation == null || growRunning || crossfadeRunning || hopRunning))
+        // (Not in a Video style without idle motion: he stands still.)
+        if (enableIdleSway && MugsTech.Style.VideoStyle.Active.IdleSway && pivot != null &&
+            (currentAnimation == null || growRunning || crossfadeRunning || hopRunning))
         {
             ApplyIdleSway();
         }
@@ -659,6 +661,11 @@ public class HybridAvatarSystem : MonoBehaviour
                         ?? (marker.triggerTime < instantCutStartWindow || OnExtremeZoomCut(marker.triggerTime)
                                 ? PresenterTransitionSettings.Style.Cut
                                 : activeTransition);
+
+                    // A Video style without animated changes: every one is a cut,
+                    // whatever the menu and the tag ask for.
+                    if (!MugsTech.Style.VideoStyle.Active.EmotionsAnimate)
+                        style = PresenterTransitionSettings.Style.Cut;
 
                     Debug.Log($"Triggering emotion {marker.emotion} at {currentTime:F2}s ({PresenterTransitionSettings.Label(style)})");
                     ChangeEmotion(marker.emotion, style);

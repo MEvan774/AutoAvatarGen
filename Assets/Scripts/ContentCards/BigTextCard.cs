@@ -85,8 +85,7 @@ public class BigTextCard : ContentCard
 
     protected override void BuildUI()
     {
-        dimEnvelope = new BigTextTypography.DimEnvelope(
-            BigTextTypography.DimAlpha(QualitySettings.activeColorSpace == ColorSpace.Linear));
+        dimEnvelope = NewDimEnvelope();
 
         // Full-screen dim — first child, so it renders behind the text.
         dim = ContentCardUIBuilder.CreateImage(rectTransform, "Dim", new Color(0f, 0f, 0f, 0f));
@@ -188,6 +187,7 @@ public class BigTextCard : ContentCard
     {
         if (!entranceRunning) return;
         bool anyRunning = false;
+        bool lineSounded = false;   // lines that land on one frame (a style without card motion) make one sound
         for (int i = 0; i < activeLineCount; i++)
         {
             if (!float.IsNaN(punchStart[i]))
@@ -201,8 +201,11 @@ public class BigTextCard : ContentCard
                     punchDrawn[i] = true;
                     punchStart[i] = clock;
                     age = 0f;
-                    MugsTech.Sound.SoundLayer.Fire(MugsTech.Sound.SfxKind.BigTextLine); // the line lands
+                    if (Animated || !lineSounded)
+                        MugsTech.Sound.SoundLayer.Fire(MugsTech.Sound.SfxKind.BigTextLine); // the line lands
+                    lineSounded = true;
                 }
+                age = Settled(age);   // no card motion: the line is at its size on the frame it appears
                 lineContainers[i].localScale = Vector3.one * BigTextTypography.PunchScaleAt(age);
                 lineGroups[i].alpha = BigTextTypography.LineAlphaAt(age);
                 if (punchDrawn[i] && age >= Mathf.Max(BigTextTypography.PunchDuration, BigTextTypography.LineAppearSeconds))
@@ -215,7 +218,7 @@ public class BigTextCard : ContentCard
             }
             if (!float.IsNaN(glideStart[i]))
             {
-                float age = clock - glideStart[i];
+                float age = Settled(clock - glideStart[i]);
                 lineContainers[i].anchoredPosition = Vector2.LerpUnclamped(glideFrom[i], glideTo[i], BigTextTypography.GlideAt(age));
                 if (age >= BigTextTypography.LineShiftSeconds)
                 {
@@ -447,7 +450,7 @@ public class BigTextCard : ContentCard
         dimEnvelope.Open(clock);
 
         List<float> slots = FitAndLayout(log: false);
-        float stagger = BigTextCfg.staggerDelay;
+        float stagger = Anim(BigTextCfg.staggerDelay);   // (no card motion: one tag, one frame)
 
         // '+'-joined lines of one tag land stagger apart; each punch starts
         // the moment its own line appears.
@@ -493,7 +496,7 @@ public class BigTextCard : ContentCard
         // re-centred slots; the new lines punch in at theirs.
         StopIdleFloat();
         List<float> slots = FitAndLayout(log: false);
-        float stagger = BigTextCfg.staggerDelay;
+        float stagger = Anim(BigTextCfg.staggerDelay);
 
         for (int i = 0; i < activeLineCount; i++)
         {
@@ -516,6 +519,7 @@ public class BigTextCard : ContentCard
     public override void Hide(bool fast = false)
     {
         dimEnvelope.Close(clock);
+        if (HideOnCut()) return;
 
         if (fast)
         {

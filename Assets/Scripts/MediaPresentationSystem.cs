@@ -268,6 +268,13 @@ public partial class MediaPresentationSystem : MonoBehaviour
     public float PresenterLandCap =>
         Mathf.Max(SideMoveSeconds, MugsTech.Stage.StageMath.LongestArrivalSeconds) + 0.25f;
 
+    // Whether a {Position:…} is a cut: what its tag says (",Cut" / ",Smooth"),
+    // else the scene's default — and always, in a Video style whose presenter
+    // doesn't travel. Every place that used to read "hardCutOverride ??
+    // useHardCuts" asks this, so a move, its lead, what waits for it and the
+    // captions that step aside for it all agree.
+    bool PositionCuts(bool? tagOverride) => VideoStyle.Active.PositionCuts(tagOverride ?? useHardCuts);
+
     bool SmoothMoveIsDue()
     {
         int next = lastTriggeredPositionMarker + 1;
@@ -277,7 +284,7 @@ public partial class MediaPresentationSystem : MonoBehaviour
         return voiceAudio.time >= marker.triggerTime
             && marker.position != currentPosition
             && MugsTech.Stage.StageMath.IsFull(marker.position)   // nothing waits for him to LEAVE (or to peek)
-            && !(marker.hardCutOverride ?? useHardCuts);
+            && !PositionCuts(marker.hardCutOverride);
     }
 
     /// <summary>
@@ -393,7 +400,7 @@ public partial class MediaPresentationSystem : MonoBehaviour
         for (int i = lastTriggeredPositionMarker + 1; i < positionMarkers.Count; i++)
         {
             PositionMarkerData m = positionMarkers[i];
-            bool glides = m.position != at && !(m.hardCutOverride ?? useHardCuts);
+            bool glides = m.position != at && !PositionCuts(m.hardCutOverride);
             // An arrival that starts early takes the captions off from its START.
             float moves = m.led ? m.startTime : m.triggerTime;
             if (glides && moves > now) return moves;
@@ -1198,7 +1205,7 @@ public partial class MediaPresentationSystem : MonoBehaviour
         // below starts from a peek's scale or leaves the stage "moving". A
         // smooth move to another mark turns the arrival towards it from where
         // he is (RedirectStageArrival, in the smooth branch below).
-        bool redirect = stageMoving && !(cutOverride ?? useHardCuts);
+        bool redirect = stageMoving && !PositionCuts(cutOverride);
         if (redirect && targetPosition == currentPosition)
         {
             Debug.Log($"[Stage] {{Position:{targetPosition}}} — he is already on his way there; nothing to do.");
@@ -1209,7 +1216,7 @@ public partial class MediaPresentationSystem : MonoBehaviour
         // A dash that is still on its way to this very mark carries on (a
         // repeat of the tag must not start its lean-away again mid-flight).
         if (sideMoveDash && presenterGliding && !stageMoving && targetPosition == currentPosition &&
-            !(cutOverride ?? useHardCuts))
+            !PositionCuts(cutOverride))
         {
             Debug.Log($"[Stage] {{Position:{targetPosition}}} — he is already dashing there; nothing to do.");
             return;
@@ -1234,7 +1241,7 @@ public partial class MediaPresentationSystem : MonoBehaviour
             StopCoroutine(movementCoroutine);
         presenterGliding = false;
 
-        bool doHardCut = cutOverride ?? useHardCuts;
+        bool doHardCut = PositionCuts(cutOverride);
 
         if (doHardCut)
         {
@@ -1567,7 +1574,9 @@ public partial class MediaPresentationSystem : MonoBehaviour
         if (mainCamera == null || zoomStep == 0) return;
 
         Debug.Log($"[Zoom] {reason} ended the zoom run at step {zoomStep} — " +
-                  (hiddenBehindCover ? "snapped back behind it." : $"gliding back over {zoomDuration:F2}s."));
+                  (hiddenBehindCover ? "snapped back behind it."
+                   : !VideoStyle.Active.CameraEases ? "cut back."
+                   : $"gliding back over {zoomDuration:F2}s."));
 
         ClearZoomRun(null); // logged just above
         CancelZoomRelease();
@@ -1613,6 +1622,8 @@ public partial class MediaPresentationSystem : MonoBehaviour
     {
         float startSize = defaultCameraSize * Mathf.Max(1.01f, pullbackStartMultiplier);
         float endSize   = defaultCameraSize * Mathf.Max(pullbackStartMultiplier, pullbackEndMultiplier);
+        // A Video style whose camera doesn't ease holds the wide framing still.
+        if (!VideoStyle.Active.CameraEases) endSize = startSize;
 
         mainCamera.orthographicSize = startSize;
         SetPullbackMaskActive(true);
@@ -1662,6 +1673,16 @@ public partial class MediaPresentationSystem : MonoBehaviour
     void StartZoomEase(float targetSize)
     {
         StopZoomEase();
+
+        // A Video style whose camera doesn't ease: the framing is set on this
+        // frame — every step, {Zoom:Out}, the ,D= release and the way back
+        // under a big card alike.
+        if (!VideoStyle.Active.CameraEases)
+        {
+            mainCamera.orthographicSize = targetSize;
+            return;
+        }
+
         zoomEaseTarget = targetSize;
         zoomCoroutine = StartCoroutine(AnimateZoom(targetSize));
     }

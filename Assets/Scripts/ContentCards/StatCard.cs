@@ -263,7 +263,7 @@ public class StatCard : ContentCard
         base.Show();
 
         // Scale arrow 90% → 100% for subtle pop (preserve Y-flip for up arrow)
-        if (arrow.gameObject.activeSelf)
+        if (arrow.gameObject.activeSelf && Animated)
         {
             arrowRect.localScale = arrowTargetScale * 0.9f;
             // OutBack is a mini-overshoot; drop it with the rest when the menu
@@ -272,7 +272,13 @@ public class StatCard : ContentCard
                 .SetEase(UseOvershootEntry ? Ease.OutBack : EntryFadeEase);
         }
 
-        if (useCountUp && isNumeric)
+        // No card motion in this take's Video style: the number is simply there
+        // (and nothing counts, so nothing clicks).
+        if (useCountUp && isNumeric && !Animated)
+        {
+            numberText.text = prefix + FormatNumber(numericValue) + suffix;
+        }
+        else if (useCountUp && isNumeric)
         {
             // One quiet click per step of the count (at most 12, the last on
             // the final value) — the sound-effect layer; silent when it's off.
@@ -282,7 +288,7 @@ public class StatCard : ContentCard
                 value =>
                 {
                     numberText.text = prefix + FormatNumber(value) + suffix;
-                    if (clicker.Step(numberText.text, Time.time))
+                    if (clicker.Step(numberText.text, Time.time) && MugsTech.Style.VideoStyle.Active.PlaysMotionSounds)
                         MugsTech.Sound.SoundLayer.Fire(MugsTech.Sound.SfxKind.CountClick);
                 },
                 numericValue,
@@ -290,7 +296,7 @@ public class StatCard : ContentCard
             ).SetEase(Ease.OutQuad).SetTarget(numberText) // so KillAllTweens finds it
              .OnComplete(() =>
              {
-                 if (clicker.Finish(numberText.text, Time.time))
+                 if (clicker.Finish(numberText.text, Time.time) && MugsTech.Style.VideoStyle.Active.PlaysMotionSounds)
                      MugsTech.Sound.SoundLayer.Fire(MugsTech.Sound.SfxKind.CountClick);
              });
         }

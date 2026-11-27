@@ -235,7 +235,7 @@ public partial class MediaPresentationSystem
         var owner = new List<PositionMarkerData>();   // null for a transition line's position
         foreach (PositionMarkerData m in positionMarkers)
         {
-            cues.Add(new PositionCue { Time = m.triggerTime, Position = m.position, Cut = m.hardCutOverride ?? useHardCuts });
+            cues.Add(new PositionCue { Time = m.triggerTime, Position = m.position, Cut = PositionCuts(m.hardCutOverride) });
             owner.Add(m);
         }
         if (transitionMarkers != null)
@@ -433,7 +433,7 @@ public partial class MediaPresentationSystem
             return;
         }
 
-        bool cut = cutOverride ?? useHardCuts;
+        bool cut = PositionCuts(cutOverride);
         float t = StageClock();
 
         // A led arrival that is told to leave again before its tag's time: the
@@ -561,7 +561,9 @@ public partial class MediaPresentationSystem
             presenterGliding = !handOver && !led && StageMath.CardsWaitFor(from, target);
             stageMoving = true;
             movementCoroutine = StartCoroutine(StageTravel(legs, target, exitAs, finishFirst));
-            SoundLayer.Fire(target == CharacterPosition.Off ? SfxKind.StageOut : SfxKind.StageIn);
+            // (The sound of the move — never heard in a Video style whose presenter doesn't travel.)
+            if (VideoStyle.Active.PlaysMotionSounds)
+                SoundLayer.Fire(target == CharacterPosition.Off ? SfxKind.StageOut : SfxKind.StageIn);
             StageLeg first = legs.Count > 0 ? legs[0] : StageLeg.Park;
             how = first == StageLeg.ToFull ? "comes back from where he was"
                 : first == StageLeg.ToPeek ? "comes back up from where he was"
@@ -1456,7 +1458,7 @@ public partial class MediaPresentationSystem
             }
             else
             {
-                if (StagePrefs.PushIn) mediaMotion = MediaMotion.PostPush;
+                if (MediaPushesIn) mediaMotion = MediaMotion.PostPush;
                 MediaDisplayShadow.CutoutShownWhole = tex;   // the display is the post's own rectangle: it casts the cards' shadow
                 shown = $"a post, whole: {mediaPost.SlotSize.x / slotW:P0} of the frame's width";
             }
@@ -1485,11 +1487,14 @@ public partial class MediaPresentationSystem
                 }
             }
             else mediaCoverUv = MediaMotionMath.CoverUv(aspect, slotW / slotH);
-            if (mediaMotion == MediaMotion.None && isImage && StagePrefs.PushIn) mediaMotion = MediaMotion.PushIn;
+            if (mediaMotion == MediaMotion.None && isImage && MediaPushesIn) mediaMotion = MediaMotion.PushIn;
         }
         ApplyMediaMotion();
 
-        bool cut = mediaHandoverPending && mediaIsFullFrame;
+        // A run cuts to its next item; in a Video style whose media doesn't
+        // animate, every image and clip is there on its frame.
+        bool run = mediaHandoverPending && mediaIsFullFrame;
+        bool cut = run || !VideoStyle.Active.MediaAnimates;
         ReleaseMediaHandover(hide: false);
         mediaDisplay.gameObject.SetActive(true);
         // {Position:Off,Cut} is waiting for this picture: it comes in OVER him.
@@ -1502,7 +1507,9 @@ public partial class MediaPresentationSystem
             if (mediaEntrySequence != null && mediaEntrySequence.IsActive()) mediaEntrySequence.Kill();
             mediaEntrySequence = null;
             if (mediaDisplayGroup != null) mediaDisplayGroup.alpha = 1f;
-            Debug.Log($"[Media] t={StageClock():F2}s {what} cut in (full frame, a media run" + (shown != null ? "; " + shown : "") + ")");
+            Debug.Log($"[Media] t={StageClock():F2}s {what} cut in (" +
+                      (mediaIsFullFrame ? "full frame" : onRight ? "right slot" : "left slot") +
+                      (run ? ", a media run" : "") + (shown != null ? "; " + shown : "") + ")");
         }
         else if (mediaIsFullFrame)
         {
@@ -1549,6 +1556,14 @@ public partial class MediaPresentationSystem
         mediaEntrySequence = seq;
     }
 
+    // "Push in on full-frame images": the main-menu switch, in a Video style whose media pushes in at all.
+    static bool MediaPushesIn => StagePrefs.PushIn && VideoStyle.Active.MediaPushesIn;
+
+    // A scroll's progress as this take shows it: smooth, or — in a Video style
+    // without motion — held on page-down stops (the same page at the same moments).
+    static float Paged(float progress, float travelFrames) =>
+        VideoStyle.Active.ScrollsInSteps ? MediaMotionMath.PageDownProgress(progress, travelFrames) : progress;
+
     // One frame of the media's own motion (called from the display loops).
     void StepMediaMotion(float dt)
     {
@@ -1577,15 +1592,17 @@ public partial class MediaPresentationSystem
             }
             case MediaMotion.PostScroll:
                 mediaDisplay.uvRect = MediaMotionMath.PostScrollUv(mediaPost,
-                    MediaMotionMath.PostScrollProgress(mediaMotionClock, mediaMotionDuration, mediaPost.TravelFrames));
+                    Paged(MediaMotionMath.PostScrollProgress(mediaMotionClock, mediaMotionDuration, mediaPost.TravelFrames),
+                          mediaPost.TravelFrames));
                 break;
             case MediaMotion.ArticleScroll:
                 mediaDisplay.uvRect = MediaMotionMath.ScrollUv(mediaVisibleShare,
-                    MediaMotionMath.ArticleScrollProgress(mediaMotionClock, mediaPageTravel));
+                    Paged(MediaMotionMath.ArticleScrollProgress(mediaMotionClock, mediaPageTravel), mediaPageTravel));
                 break;
             case MediaMotion.Scroll:
                 mediaDisplay.uvRect = MediaMotionMath.ScrollUv(mediaVisibleShare,
-                    MediaMotionMath.ScrollProgress(mediaMotionClock, mediaMotionDuration, mediaVisibleShare));
+                    Paged(MediaMotionMath.ScrollProgress(mediaMotionClock, mediaMotionDuration, mediaVisibleShare),
+                          MediaMotionMath.PageTravelFrames(mediaVisibleShare)));
                 break;
             default:
                 mediaDisplay.uvRect = mediaCoverUv;

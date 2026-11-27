@@ -84,10 +84,13 @@ namespace MugsTech.Motion
         /// <summary>Starts the drift for this take (nothing at all when the switch is off).</summary>
         public static void Begin(MediaPresentationSystem presentation)
         {
-            Last = new Report { Enabled = Enabled };
-            if (!Enabled)
+            // The main-menu switch, in a Video style that has idle motion at all.
+            bool on = Enabled && MugsTech.Style.VideoStyle.Active.IdleCameraDrift;
+            Last = new Report { Enabled = on };
+            if (!on)
             {
-                Debug.Log("[Drift] Idle camera drift is off.");
+                Debug.Log(Enabled ? "[Drift] Idle camera drift is off in this Video style."
+                                  : "[Drift] Idle camera drift is off.");
                 return;
             }
             if (presentation == null || presentation.mainCamera == null)

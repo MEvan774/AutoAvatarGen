@@ -209,6 +209,14 @@ public class BigImageCard : ContentCard
         canvasGroup.alpha = 0f;
         motionClock = 0f;   // the scroll / push-in runs from here
 
+        // No card motion in this take's Video style: the image is in place on this frame.
+        if (!Animated)
+        {
+            canvasGroup.alpha = 1f;
+            imageRect.anchoredPosition = restPos;
+            return;
+        }
+
         Vector2 offset = EntryOffset(ResolvedEntryDirection, SLIDE_TRAVEL_BASE * SlideDistanceFactor);
         imageRect.anchoredPosition = restPos + offset;
 
@@ -221,6 +229,8 @@ public class BigImageCard : ContentCard
 
     public override void Hide(bool fast = false)
     {
+        if (HideOnCut()) return;
+
         if (fast)
         {
             base.Hide(fast: true);
@@ -295,13 +305,19 @@ public class BigImageCard : ContentCard
                                  "its slot at that width — shown without scrolling.");
             }
             // The push-in never runs on a scrolling image, nor on the classic left-3/4 card.
-            pushesIn = !scrolls && IsFullWidth && MugsTech.Stage.StagePrefs.PushIn;
+            pushesIn = !scrolls && IsFullWidth && MugsTech.Stage.StagePrefs.PushIn && VideoStyle.Active.MediaPushesIn;
         }
 
         float t = Mathf.Max(0f, motionClock);
         if (scrolls)
-            image.uvRect = MugsTech.Stage.MediaMotionMath.ScrollUv(visibleShare,
-                MugsTech.Stage.MediaMotionMath.ScrollProgress(t, motionDuration, visibleShare));
+        {
+            // (A Video style without motion: the page goes down in page-down cuts.)
+            float progress = MugsTech.Stage.MediaMotionMath.ScrollProgress(t, motionDuration, visibleShare);
+            if (VideoStyle.Active.ScrollsInSteps)
+                progress = MugsTech.Stage.MediaMotionMath.PageDownProgress(progress,
+                    MugsTech.Stage.MediaMotionMath.PageTravelFrames(visibleShare));
+            image.uvRect = MugsTech.Stage.MediaMotionMath.ScrollUv(visibleShare, progress);
+        }
         else if (pushesIn)
             image.uvRect = MugsTech.Stage.MediaMotionMath.PushUv(coverUv,
                 MugsTech.Stage.MediaMotionMath.PushScaleAt(t, motionDuration, MugsTech.Stage.MediaMotionMath.BigImagePushInMax), focus);

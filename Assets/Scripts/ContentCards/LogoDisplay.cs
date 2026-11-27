@@ -98,7 +98,7 @@ public class LogoDisplay : ContentCard
 
     public override void Show()
     {
-        if (logoImage.gameObject.activeSelf)
+        if (logoImage.gameObject.activeSelf && Animated)
         {
             logoRect.localScale = Vector3.one * 0.95f;
             logoRect.DOScale(Vector3.one, FadeInDuration).SetEase(Ease.OutQuad);

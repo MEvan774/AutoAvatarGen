@@ -135,7 +135,7 @@ public class ContentZoneController : MonoBehaviour
         RectTransform target = wide ? EnsureWideContentZone() : SideZoneFor(activeCardEvent);
         if (target == null) return;
         activeCard.SetStageLayout(wide, FrameHeight());
-        activeCard.MoveToZone(target, instant ? 0f : MugsTech.Stage.StageMath.CardGlideSeconds);
+        activeCard.MoveToZone(target, instant ? 0f : MugsTech.Style.VideoStyle.Active.Motion(MugsTech.Stage.StageMath.CardGlideSeconds));
         Debug.Log($"[Card] {activeCardType} card {(wide ? "glides to the centre and grows (wide stage)" : "glides back to its side")}" +
                   (instant ? " — at once" : ""));
     }

@@ -190,12 +190,47 @@ public abstract class ContentCard : MonoBehaviour
         zoneTween = null;
     }
 
+    // ---- The take's Video style (MugsTech.Style.VideoStyle) ------------------
+    // Classic: cards slide, fade and play their own entrances, as they always
+    // have. A style without card motion: everything a tag shows is there on
+    // its frame, whole, and gone on the frame it ends. The three questions
+    // below are the only way a card learns which — every duration it reads
+    // from the animator already comes through Anim.
+
+    /// <summary>True when this take's cards animate.</summary>
+    protected static bool Animated => VideoStyle.Active.CardsAnimate;
+
+    /// <summary>How long one of the card's animations takes in this take: its own length, or nothing.</summary>
+    protected static float Anim(float seconds) => VideoStyle.Active.CardsAnimate ? seconds : 0f;
+
+    /// <summary>
+    /// The age of one of the card's own animations as this take plays it: in a
+    /// style without card motion, an animation that has started is already
+    /// over (so it shows its end state on its first frame). Not started yet
+    /// (a negative age) stays not started.
+    /// </summary>
+    protected static float Settled(float age) => Animated || age < 0f ? age : SettledAge;
+
+    /// <summary>An age at which every entrance is certainly over (finite, so sums and differences stay numbers).</summary>
+    protected const float SettledAge = 1e6f;
+
+    /// <summary>
+    /// The layer a full-screen card lays over the scene (BigText, Versus, the
+    /// wide Timeline, Graph) with this take's fade lengths: Classic's dim
+    /// fading in and out, or — in a style without fades — there on the frame
+    /// the card shows and gone on the frame it ends.
+    /// </summary>
+    protected static BigTextTypography.DimEnvelope NewDimEnvelope() =>
+        new BigTextTypography.DimEnvelope(
+            BigTextTypography.DimAlpha(QualitySettings.activeColorSpace == ColorSpace.Linear),
+            Anim(BigTextTypography.DimFadeInSeconds), Anim(BigTextTypography.DimFadeOutSeconds));
+
     // ---- Convenience accessors that route through the central animator ----
     protected AnimationCurve OvershootCurve => CardEntryAnimator.Instance.Curve;
-    protected float FadeInDuration  => CardEntryAnimator.Instance.GetFadeInDuration(CardType);
-    protected float SlideDuration   => CardEntryAnimator.Instance.GetSlideDuration(CardType);
-    protected float FadeOutDuration => CardEntryAnimator.Instance.fadeOutDuration;
-    protected float FastFadeDuration => CardEntryAnimator.Instance.fastFadeOutDuration;
+    protected float FadeInDuration  => Anim(CardEntryAnimator.Instance.GetFadeInDuration(CardType));
+    protected float SlideDuration   => Anim(CardEntryAnimator.Instance.GetSlideDuration(CardType));
+    protected float FadeOutDuration => Anim(CardEntryAnimator.Instance.fadeOutDuration);
+    protected float FastFadeDuration => Anim(CardEntryAnimator.Instance.fastFadeOutDuration);
     protected float SlideDistanceFactor => CardEntryAnimator.Instance.GetSlideDistanceFactor(CardType);
     protected EntryDirection ResolvedEntryDirection
         => eventDirectionOverride ?? CardEntryAnimator.Instance.ResolveDirection(CardType, runtimeDirection);
@@ -204,7 +239,7 @@ public abstract class ContentCard : MonoBehaviour
     // Route every entry slide/pop through ApplyEntryEase and every entry fade
     // through EntryFadeDuration/EntryFadeEase so the menu switch covers them.
     protected bool  UseOvershootEntry => CardEntryAnimator.Instance.UseOvershoot;
-    protected float EntryFadeDuration => CardEntryAnimator.Instance.GetEntryFadeDuration(CardType);
+    protected float EntryFadeDuration => Anim(CardEntryAnimator.Instance.GetEntryFadeDuration(CardType));
     protected Ease  EntryFadeEase     => CardEntryAnimator.Instance.EntryFadeEase;
     protected T ApplyEntryEase<T>(T tween) where T : Tween
         => CardEntryAnimator.Instance.ApplyEntryEase(tween);
@@ -223,7 +258,7 @@ public abstract class ContentCard : MonoBehaviour
     protected void StartIdleFloat(RectTransform target = null)
     {
         CardEntryAnimator anim = CardEntryAnimator.Instance;
-        if (!anim.IdleFloatActive) return;
+        if (!Animated || !anim.IdleFloatActive) return;   // (a style without card motion: a resting card holds still)
         floatMotion = CardIdleFloat.Begin(target != null ? target : rectTransform, anim.idleFloat);
     }
 
@@ -329,6 +364,14 @@ public abstract class ContentCard : MonoBehaviour
     {
         KillCurrentSequence();
 
+        // No card motion in this take's Video style: the card is on the frame
+        // now — in its place, upright, opaque — and holds still.
+        if (!Animated)
+        {
+            canvasGroup.alpha = 1f;
+            return;
+        }
+
         ChannelStylePreset preset = StyleManager.Instance != null ? StyleManager.Instance.ActivePreset : null;
 
         EntryDirection dir = ResolvedEntryDirection;
@@ -376,6 +419,8 @@ public abstract class ContentCard : MonoBehaviour
     /// </summary>
     public virtual void Hide(bool fast = false)
     {
+        if (HideOnCut()) return;
+
         IsHiding = true;
         KillCurrentSequence();
         StopIdleFloat();
@@ -385,6 +430,24 @@ public abstract class ContentCard : MonoBehaviour
         currentSequence = DOTween.Sequence()
             .Append(canvasGroup.DOFade(0f, duration).SetEase(Ease.InQuad))
             .OnComplete(() => OnHideComplete?.Invoke());
+    }
+
+    /// <summary>
+    /// In a Video style without card motion the card is gone on this frame:
+    /// hidden, and OnHideComplete called before this returns (the controller
+    /// destroys the card and opens the next one from it, on the same frame).
+    /// A Hide override calls this first and returns when it says true; in
+    /// Classic it does nothing and says false.
+    /// </summary>
+    protected bool HideOnCut()
+    {
+        if (Animated) return false;
+        IsHiding = true;
+        KillCurrentSequence();
+        StopIdleFloat();
+        canvasGroup.alpha = 0f;
+        OnHideComplete?.Invoke();
+        return true;
     }
 
     // -----------------------------------------------------------------------

@@ -126,7 +126,7 @@ public partial class MediaPresentationSystem
         handover = false;
         handoverTail = false;
         handoverMedia = false;
-        if (handoverDim != null) handoverDim.FadeTo(false, StageMath.HandoverDimOutSeconds);
+        if (handoverDim != null) handoverDim.FadeTo(false, DimOutSeconds);
         Debug.Log($"[Stage] t={StageClock():F2}s Mugs leaves {handoverOver ?? "it"} — it comes back to full brightness and carries on");
     }
 
@@ -138,7 +138,7 @@ public partial class MediaPresentationSystem
         handoverMedia = false;
         handoverClosing = false;
         if (contentZoneController != null) contentZoneController.EndHandover();
-        if (handoverDim != null) handoverDim.FadeTo(false, atOnce ? 0f : StageMath.HandoverDimOutSeconds);
+        if (handoverDim != null) handoverDim.FadeTo(false, atOnce ? 0f : DimOutSeconds);
         // Back to his own layer — the peek's while he peeks or is still rising —
         // once the dim has gone (it normally has: it fades with what was under him).
         handoverTail = handoverDim != null && handoverDim.IsShowing;
@@ -171,12 +171,16 @@ public partial class MediaPresentationSystem
             return;
         }
         if (handoverDim != null && StageMath.IsFull(currentPosition))
-            handoverDim.FadeTo((card && !cardLeaving) || (handoverMedia && !handoverMediaFading), StageMath.HandoverDimOutSeconds);
+            handoverDim.FadeTo((card && !cardLeaving) || (handoverMedia && !handoverMediaFading), DimOutSeconds);
     }
 
+    // How long the dim takes to clear (nothing, in a Video style without fades).
+    static float DimOutSeconds => MugsTech.Style.VideoStyle.Active.Motion(StageMath.HandoverDimOutSeconds);
+
     // An image that ends while he stands in front of it fades away behind
-    // him (media otherwise ends on a cut), and the dim goes with it.
-    bool MediaFadesBehindPresenter => handover && handoverMedia;
+    // him (media otherwise ends on a cut), and the dim goes with it. In a
+    // Video style without fades it ends on its cut, like any other image.
+    bool MediaFadesBehindPresenter => handover && handoverMedia && MugsTech.Style.VideoStyle.Active.Animates;
 
     IEnumerator FadeMediaBehindPresenter()
     {

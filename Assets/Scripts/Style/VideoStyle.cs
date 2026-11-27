@@ -44,11 +44,56 @@ namespace MugsTech.Style
         public float Motion(float seconds) => Animates ? seconds : 0f;
 
         /// <summary>
+        /// True when the presenter travels: the side move (Glide / Dash) and
+        /// the stage's moves (pop-up, slide-out, peek, lean). False: he is
+        /// simply at his new place on the tag's frame.
+        /// </summary>
+        public bool PresenterTravels { get; }
+
+        /// <summary>
         /// Whether a {Position:…} is a cut. <paramref name="cut"/> is what the
         /// tag and the scene say (",Cut", or the scene's hard cuts); a style
-        /// that doesn't animate cuts whatever they say — ",Smooth" included.
+        /// whose presenter doesn't travel cuts whatever they say — ",Smooth"
+        /// included. A cut is never led ("arrive on the word") and nothing
+        /// waits for it to land: both follow from this one answer.
         /// </summary>
-        public bool PositionCuts(bool cut) => cut || !Animates;
+        public bool PositionCuts(bool cut) => cut || !PresenterTravels;
+
+        /// <summary>True when the camera glides: {Zoom:In} / {Zoom:Out}, a run's release, a Pullback's drift. False: it cuts to each framing.</summary>
+        public bool CameraEases { get; }
+
+        /// <summary>True when the idle camera drift may run (its main-menu switch still decides).</summary>
+        public bool IdleCameraDrift { get; }
+
+        /// <summary>True when the presenter's idle sway may run (the scene's own switch still decides).</summary>
+        public bool IdleSway { get; }
+
+        /// <summary>True when an emotion change may animate (Hop, Crossfade, Grow, … — the menu and the tag still pick which). False: every change is a cut.</summary>
+        public bool EmotionsAnimate { get; }
+
+        /// <summary>True when a card slides, fades and plays its own entrance. False: everything a tag shows is there on its frame, and gone on the frame it ends.</summary>
+        public bool CardsAnimate { get; }
+
+        /// <summary>True when an {Image:} / {Video:} slides and fades in. False: it is there on its frame.</summary>
+        public bool MediaAnimates { get; }
+
+        /// <summary>True when a still image may push in slowly (its main-menu switch still decides).</summary>
+        public bool MediaPushesIn { get; }
+
+        /// <summary>
+        /// False: a page scrolls smoothly. True: it goes down in page-down
+        /// cuts (MugsTech.Stage.MediaMotionMath.PageDownProgress) — the same
+        /// page at the same moments, in jumps.
+        /// </summary>
+        public bool ScrollsInSteps { get; }
+
+        /// <summary>
+        /// True when the sounds that belong to a move are played: the stage's
+        /// whoosh and pop, a Stat's count-up clicks. A style without those
+        /// moves is silent there (the sounds of a tag itself — a card, a
+        /// BigText line — are not asked about here; they always play).
+        /// </summary>
+        public bool PlaysMotionSounds { get; }
 
         public VideoStyleProfile(VideoStyleId id, string name, string label, bool animates)
         {
@@ -56,6 +101,16 @@ namespace MugsTech.Style
             Name = name;
             Label = label;
             Animates = animates;
+            PresenterTravels = animates;
+            CameraEases = animates;
+            IdleCameraDrift = animates;
+            IdleSway = animates;
+            EmotionsAnimate = animates;
+            CardsAnimate = animates;
+            MediaAnimates = animates;
+            MediaPushesIn = animates;
+            ScrollsInSteps = !animates;
+            PlaysMotionSounds = animates;
         }
 
         public override string ToString() => Label;
@@ -140,6 +195,20 @@ namespace MugsTech.Style
             Debug.Log($"[Style] Video style: {Active.Label}" +
                       (RunOverride.HasValue ? " (--auto-style, this run only)" : " (main menu)"));
             return Active;
+        }
+
+        /// <summary>
+        /// For the self-tests and previews only: <paramref name="profile"/> is
+        /// the take's profile until the returned scope is disposed, then the
+        /// one before it again. A take never calls this.
+        /// </summary>
+        public static System.IDisposable Scoped(VideoStyleProfile profile) => new Scope(profile);
+
+        sealed class Scope : System.IDisposable
+        {
+            readonly VideoStyleProfile before;
+            public Scope(VideoStyleProfile profile) { before = Active; Active = profile ?? Classic; }
+            public void Dispose() => Active = before;
         }
 
         /// <summary>The result JSON's "videoStyle": the take's style, or — when the run never got to a take — the one it asked for.</summary>

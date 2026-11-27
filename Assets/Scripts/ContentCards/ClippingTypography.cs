@@ -358,6 +358,14 @@ public static class ClippingTypography
         float backdropAtLift = 1f;
         bool liftReported;
 
+        /// <summary>
+        /// False in a Video style without card motion (the card sets it; true =
+        /// Classic, and what a fresh pile is): a sheet lies on the pile on the
+        /// frame it is added, its own highlight drawn; the backdrop is there
+        /// on the frame the card shows; nothing pushes in.
+        /// </summary>
+        public bool Animated = true;
+
         /// <summary>Sheets added so far (0–5), buried ones included.</summary>
         public int Count { get; private set; }
         /// <summary>The card's clock, in seconds (scaled time, like DOTween).</summary>
@@ -394,9 +402,10 @@ public static class ClippingTypography
 
             int i = Count++;
             heldScale[i] = 1f;
-            instant[i] = landInstantly;
-            dropStart[i] = !IsShown ? float.NaN : landInstantly ? Clock - DropSeconds : Clock;
-            startsLanding = IsShown && !landInstantly;
+            bool atOnce = landInstantly || !Animated;
+            instant[i] = atOnce;
+            dropStart[i] = !IsShown ? float.NaN : atOnce ? Clock - DropSeconds : Clock;
+            startsLanding = IsShown && !landInstantly;   // it arrives on its beat (the sound), dropping or not
             return true;
         }
 
@@ -409,7 +418,8 @@ public static class ClippingTypography
             for (int i = 0; i < Count; i++)
             {
                 if (!float.IsNaN(dropStart[i])) continue;
-                dropStart[i] = Clock;
+                dropStart[i] = Animated ? Clock : Clock - DropSeconds;
+                if (!Animated) instant[i] = true;
                 any = true;
             }
             return any;
@@ -460,6 +470,7 @@ public static class ClippingTypography
         /// <summary>The top sheet pushes in; a covered one eases back to 1.0 while its cover lands.</summary>
         public float Scale(int i)
         {
+            if (!Animated) return 1f;
             if (i == Count - 1) return PushInScaleAt(SinceLanding(i));
             return CoveredScaleAt(heldScale[i], Mathf.Clamp01(Age(i + 1) / DropSeconds));
         }
@@ -471,7 +482,7 @@ public static class ClippingTypography
             get
             {
                 if (IsLifting) return backdropAtLift * LiftFadeAt(Clock - liftAt);
-                return IsShown ? BackdropAt(Clock - shownAt) : 0f;
+                return !IsShown ? 0f : Animated ? BackdropAt(Clock - shownAt) : 1f;
             }
         }
 

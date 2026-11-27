@@ -150,6 +150,19 @@ public class BigCenterCard : ContentCard
 
         var cfg = BigCenterCfg;
 
+        // No card motion in this take's Video style: the panel and the
+        // headline are in place on this frame, and the frame is covered now.
+        if (!Animated)
+        {
+            overlayPanel.anchoredPosition = Vector2.zero;
+            headlineContainer.anchoredPosition = Vector2.zero;
+            headlineGroup.alpha = 1f;
+            System.Action coveredNow = OnPanelCovered;
+            OnPanelCovered = null;
+            coveredNow?.Invoke();
+            return;
+        }
+
         // ----- Background panel — settings come from CardEntryAnimator
         // → BigCenter Card group. Uses a smooth (non-overshoot) ease.
         // Starts fully below the viewport (panelSlideDistance pixels). Fixed
@@ -523,6 +536,7 @@ public class BigCenterCard : ContentCard
     public override void Hide(bool fast = false)
     {
         OnPanelCovered = null;
+        if (HideOnCut()) return;
 
         if (fast)
         {

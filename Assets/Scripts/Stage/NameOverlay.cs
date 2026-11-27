@@ -268,7 +268,7 @@ namespace MugsTech.Stage
                 case Phase.In:
                     clock += dt;
                     Place(NameLabelMath.SlideIn(clock));
-                    if (clock >= NameLabelMath.SlideInSeconds) { phase = Phase.Hold; clock = 0f; Place(1f); CheckBackdrop(); }
+                    if (clock >= MugsTech.Style.VideoStyle.Active.Motion(NameLabelMath.SlideInSeconds)) { phase = Phase.Hold; clock = 0f; Place(1f); CheckBackdrop(); }
                     FollowMugs();
                     break;
 
@@ -281,7 +281,7 @@ namespace MugsTech.Stage
                 case Phase.Out:
                     clock += dt;
                     Place(Mathf.LerpUnclamped(outFrom, 0f, NameLabelMath.SlideOut(clock)));
-                    if (clock >= NameLabelMath.SlideOutSeconds) Hide();
+                    if (clock >= MugsTech.Style.VideoStyle.Active.Motion(NameLabelMath.SlideOutSeconds)) Hide();
                     break;
             }
         }
@@ -345,7 +345,7 @@ namespace MugsTech.Stage
             SetLabel(current.Name, current.Role, right);
             phase = Phase.In;
             clock = 0f;
-            Place(0f);
+            Place(MugsTech.Style.VideoStyle.Active.CardsAnimate ? 0f : 1f);   // (no card motion: it is simply in the other corner)
         }
 
         void StartOut()

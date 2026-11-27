@@ -223,11 +223,24 @@ public static class BigTextTypography
     public sealed class DimEnvelope
     {
         readonly float peak;
+        readonly float fadeIn, fadeOut;
         float openedAt = float.NaN;
         float closedAt = float.NaN;
         float alphaAtClose;
 
-        public DimEnvelope(float peakAlpha) { peak = Mathf.Clamp01(peakAlpha); }
+        public DimEnvelope(float peakAlpha) : this(peakAlpha, DimFadeInSeconds, DimFadeOutSeconds) { }
+
+        /// <summary>
+        /// With its own fade lengths — 0 for either means "at once" (a Video
+        /// style without fades: the layer is there on the frame it opens and
+        /// gone on the frame it closes).
+        /// </summary>
+        public DimEnvelope(float peakAlpha, float fadeInSeconds, float fadeOutSeconds)
+        {
+            peak = Mathf.Clamp01(peakAlpha);
+            fadeIn = Mathf.Max(0f, fadeInSeconds);
+            fadeOut = Mathf.Max(0f, fadeOutSeconds);
+        }
 
         public bool IsOpen => !float.IsNaN(openedAt) && float.IsNaN(closedAt);
         public bool IsClosed => !float.IsNaN(closedAt);
@@ -252,8 +265,8 @@ public static class BigTextTypography
         {
             if (float.IsNaN(openedAt) || t < openedAt) return 0f;
             if (!float.IsNaN(closedAt) && t >= closedAt)
-                return alphaAtClose * (1f - Smooth((t - closedAt) / DimFadeOutSeconds));
-            return peak * Smooth((t - openedAt) / DimFadeInSeconds);
+                return fadeOut <= 0f ? 0f : alphaAtClose * (1f - Smooth((t - closedAt) / fadeOut));
+            return fadeIn <= 0f ? peak : peak * Smooth((t - openedAt) / fadeIn);
         }
 
         static float Smooth(float x)

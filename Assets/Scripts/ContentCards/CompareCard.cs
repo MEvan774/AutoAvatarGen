@@ -327,7 +327,7 @@ public class CompareCard : ContentCard
         if (!ratios.Ok) return;
         for (int i = 0; i < 2; i++)
         {
-            float age = float.IsNaN(growStart) ? 0f : clock - growStart - (i == 0 ? 0f : CompareMath.BDelaySeconds);
+            float age = float.IsNaN(growStart) ? 0f : Settled(clock - growStart - Anim(i == 0 ? 0f : CompareMath.BDelaySeconds));
             float g = float.IsNaN(growStart) ? 0f : CompareMath.GrowAt(age);
             float frac = i == 0 ? ratios.A : ratios.B;
             RectTransform brt = bars[i].rectTransform;

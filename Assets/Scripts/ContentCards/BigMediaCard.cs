@@ -346,6 +346,18 @@ public class BigMediaCard : ContentCard
             return;
         }
 
+        // No card motion in this take's Video style: the whole row is there on this frame.
+        if (!Animated)
+        {
+            for (int i = 0; i < activeSlotCount; i++)
+            {
+                slotContainers[i].localEulerAngles = Vector3.zero;
+                slotContainers[i].localScale = Vector3.one;
+                slotGroups[i].alpha = 1f;
+            }
+            return;
+        }
+
         Sequence seq = DOTween.Sequence();
         var join = new StaggeredJoin(seq); // each slot at stagger × i from the start — not stacked
         float dur = SlideDuration;
@@ -512,7 +524,7 @@ public class BigMediaCard : ContentCard
             if (isNew || snap) rt.anchoredPosition = to;
             if (strokes[i] != null) PlaceStrokes(i);
         }
-        recentredAt = snap ? float.NegativeInfinity : clock;
+        recentredAt = snap || !Animated ? float.NegativeInfinity : clock;
     }
 
     private void StepRun()
@@ -522,12 +534,12 @@ public class BigMediaCard : ContentCard
         {
             RectTransform rt = slotContainers[i];
             rt.anchoredPosition = Vector2.LerpUnclamped(restFrom[i], restTo[i], g);
-            float age = float.IsNegativeInfinity(landedAt[i]) ? float.PositiveInfinity : clock - landedAt[i];
+            float age = float.IsNegativeInfinity(landedAt[i]) ? float.PositiveInfinity : Settled(clock - landedAt[i]);
             float scale = BigMediaGrid.PopScaleAt(age);
             rt.localScale = new Vector3(scale, scale, 1f);
 
             if (!struck[i]) continue;
-            float sAge = clock - struckAt[i];
+            float sAge = Settled(clock - struckAt[i]);
             float a = BigMediaGrid.StruckAlphaAt(sAge);
             Color ic = slotImages[i].color; ic.a = a; slotImages[i].color = ic;
             Color fc = slotFallbacks[i].color; fc.a = a; slotFallbacks[i].color = fc;

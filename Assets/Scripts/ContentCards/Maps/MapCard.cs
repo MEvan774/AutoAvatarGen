@@ -268,7 +268,7 @@ public class MapCard : ContentCard
 
     private void StepTimeline()
     {
-        float since = float.IsNaN(landAt) ? -10f : clock - landAt;
+        float since = float.IsNaN(landAt) ? -10f : Settled(clock - landAt);
         Color accent = ContentCardUIBuilder.AccentColor;
         Color unlit = LandColor;
         for (int i = 0; i < litCountries.Count; i++)

@@ -157,7 +157,7 @@ public class TimelineCard : ContentCard
         float before = stackRoot.anchoredPosition.y; // keep the glide continuous
         LayoutCard(log: false);
         n.AddedAt = instant ? clock - TimelineTypography.EntranceSeconds : clock;
-        prev.HandedOverAt = n.AddedAt + TimelineTypography.PopStart;
+        prev.HandedOverAt = n.AddedAt + Anim(TimelineTypography.PopStart);
         glideFrom = -before;
         glideStart = instant ? float.NaN : clock;
         if (instant) stackRoot.anchoredPosition = new Vector2(stackRoot.anchoredPosition.x, -glideTo);
@@ -384,7 +384,7 @@ public class TimelineCard : ContentCard
             n.Root.gameObject.SetActive(on);
             if (!on) continue;
 
-            float sincePop = float.IsNaN(n.AddedAt) ? 10f : clock - n.AddedAt - TimelineTypography.PopStart;
+            float sincePop = float.IsNaN(n.AddedAt) ? 10f : Settled(clock - n.AddedAt) - TimelineTypography.PopStart;
             n.Dot.rectTransform.localScale = Vector3.one * TimelineTypography.DotScaleAt(sincePop);
             float slide = TimelineTypography.TextAt(sincePop);
             n.TextGroup.alpha = sincePop <= 0f ? 0f : slide;
@@ -392,7 +392,7 @@ public class TimelineCard : ContentCard
                 TimelineTypography.DotPx * k + TimelineTypography.DotToTextGapPx * k + (1f - slide) * TimelineTypography.TextSlidePx * k, 0f);
 
             // The newest node holds the accent; one handed over settles to 70 %.
-            float settled = float.IsNaN(n.HandedOverAt) ? 0f : TimelineTypography.SettleAt(clock - n.HandedOverAt);
+            float settled = float.IsNaN(n.HandedOverAt) ? 0f : TimelineTypography.SettleAt(Settled(clock - n.HandedOverAt));
             n.Dot.color = Color.Lerp(accent, Slate, settled);
             n.Date.color = Color.Lerp(accent, text, settled);
             n.Group.alpha = Mathf.Lerp(1f, TimelineTypography.OlderAlpha, settled);
@@ -404,7 +404,7 @@ public class TimelineCard : ContentCard
         {
             float prevDot = DotCentre(shown - 2), lastDot = DotCentre(shown - 1);
             Node last = nodes[shown - 1];
-            float drawn = float.IsNaN(last.AddedAt) ? 1f : TimelineTypography.LineDrawAt(clock - last.AddedAt);
+            float drawn = float.IsNaN(last.AddedAt) ? 1f : TimelineTypography.LineDrawAt(Settled(clock - last.AddedAt));
             lineLen = (prevDot - DotCentre(0)) + (lastDot - prevDot) * drawn;
         }
         line.enabled = lineLen > 0.5f;
@@ -413,7 +413,7 @@ public class TimelineCard : ContentCard
         // Re-centre the stack, eased.
         if (!float.IsNaN(glideStart))
         {
-            float g = TimelineTypography.RecentreAt(clock - glideStart);
+            float g = TimelineTypography.RecentreAt(Settled(clock - glideStart));
             stackRoot.anchoredPosition = new Vector2(stackRoot.anchoredPosition.x, -Mathf.Lerp(glideFrom, glideTo, g));
             if (g >= 1f) glideStart = float.NaN;
         }

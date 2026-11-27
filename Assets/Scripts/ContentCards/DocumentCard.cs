@@ -647,7 +647,7 @@ public class DocumentCard : ContentCard, IMarkable
 
     private void StepTimeline()
     {
-        float since = float.IsNaN(landAt) ? -1f : clock - landAt;
+        float since = float.IsNaN(landAt) ? -1f : Settled(clock - landAt);   // (no card motion: highlight and stamp are there at once)
         for (int i = 0; i < highlightRects.Count; i++)
         {
             // The tag's own phrase sweeps after the card lands; a mark sweeps
@@ -656,9 +656,9 @@ public class DocumentCard : ContentCard, IMarkable
             int owner = rectOwner[i];
             float p = owner == 0
                 ? (since < 0f ? 0f : DocumentTypography.LineSweepAt(since, rectLine[i]))
-                : DocumentTypography.MarkSweepAt(clock - extraMarks[owner - 1].StartedAt, rectLine[i]);
+                : DocumentTypography.MarkSweepAt(Settled(clock - extraMarks[owner - 1].StartedAt), rectLine[i]);
             float strength = owner < extraMarks.Count
-                ? DocumentTypography.EarlierAlphaAt(clock - extraMarks[owner].StartedAt)
+                ? DocumentTypography.EarlierAlphaAt(Settled(clock - extraMarks[owner].StartedAt))
                 : 1f;
             Image m = markers[i];
             m.enabled = p > 0f;
@@ -680,7 +680,7 @@ public class DocumentCard : ContentCard, IMarkable
         }
         // Anchored to the first frame it is drawn, so that frame shows the full 1.5×.
         if (float.IsNaN(stampDrawnAt)) stampDrawnAt = clock;
-        stamp.localScale = Vector3.one * DocumentTypography.StampScaleAt(clock - stampDrawnAt);
+        stamp.localScale = Vector3.one * DocumentTypography.StampScaleAt(Settled(clock - stampDrawnAt));
         stampGroup.alpha = StampInk;
     }
 

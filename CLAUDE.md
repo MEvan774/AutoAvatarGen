@@ -312,6 +312,42 @@ reports `videoStyle`.
 - The menu row is built at runtime like Side move (`MainMenuController.Stage.cs`)
   and sits in the Look card, which had room for exactly one more row
   (measured: 768 of 784 px with it; the Sound card's column would need 829).
+- **Hand-drawn is cuts only — by going down the paths a cut already took.**
+  `PositionCuts(tagOverride)` in `MediaPresentationSystem` replaces every
+  `hardCutOverride ?? useHardCuts`, so `,Smooth` cuts, `ArrivalLeads` leads
+  nothing (a cut is never led), nothing waits for him to land and the stage
+  takes `PlacePresenter`, the branch `,Cut` always took. The camera:
+  `StartZoomEase` sets the framing on the frame when `!CameraEases` (steps,
+  Out, the `,D=` release, the way back under a big card); a Pullback holds
+  still. Emotions are forced to `Cut` in `TrackEmotionsByTime`; idle sway and
+  `IdleDrift.Begin` are gated. `{Image:}`/`{Video:}` take the media run's cut
+  branch in `ShowDisplayOnStage`; no push-in; a scroll goes through
+  `MediaMotionMath.PageDownProgress` (same page at the same moments, in jumps
+  of ≤ 0.8 frame). **`{Transition}` is deliberately left as it is** (the
+  creator, 2026-11-27: transitions won't be used in Hand-drawn scripts) — so
+  `ScreenTransitionController.TotalSecondsFor`, which `SegmentSequencer` sizes
+  a section break's silence with, is untouched and the audio is the same in
+  both styles.
+- **A card learns the style only through `ContentCard`**: `Animated`,
+  `Anim(seconds)` (every animator duration already comes through it),
+  `Settled(age)` (an entrance that has started is over: age → 1e6) and
+  `HideOnCut()`. The rule the creator chose (2026-11-27) is **one tag, one
+  frame**: everything a tag shows is there at once (staggers collapse — timed
+  BigText lines, Graph bars, the Versus sign), while things written as
+  separate tags still land on their own words. A new card animation must read
+  its age through `Settled` and its lengths through `Anim`, and a `Hide`
+  override must start with `if (HideOnCut()) return;` — `HideOnCut` calls
+  `OnHideComplete` before it returns, which is safe because all three callers
+  in `ContentZoneController` set the callback first and do nothing after
+  `Hide` (the queue then swaps cards on one frame instead of leaving a bare
+  frame between them). Pure helpers carry a flag instead of asking the global:
+  `ClippingTypography.Pile.Animated`, `DimEnvelope(peak, fadeIn, fadeOut)`.
+  The wide Quote's type-on is not motion in this sense: it keeps following
+  its own menu switch.
+- **The sounds of a move are not heard in Hand-drawn** (`PlaysMotionSounds`:
+  the stage's whoosh / pop, a Stat's count clicks). A tag's own sound (card
+  in, BigText line — once per frame when several lines land together —,
+  clipping paper) plays in both styles.
 
 ## Hard-won constraints (do not undo)
 

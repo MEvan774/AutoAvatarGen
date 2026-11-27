@@ -229,8 +229,9 @@ namespace MugsTech.Stage
             if (!float.IsPositiveInfinity(dimClock))
             {
                 dimClock += dt;
-                float seconds = dimTo > dimFrom ? PopMath.SoftenSeconds : PopMath.ClearSeconds;
-                float x = Mathf.Clamp01(dimClock / seconds);
+                // (A Video style without fades: the softening is there, or gone, on this frame.)
+                float seconds = MugsTech.Style.VideoStyle.Active.Motion(dimTo > dimFrom ? PopMath.SoftenSeconds : PopMath.ClearSeconds);
+                float x = seconds <= 0f ? 1f : Mathf.Clamp01(dimClock / seconds);
                 x = x * x * (3f - 2f * x);
                 dimAlpha = Mathf.Lerp(dimFrom, dimTo, x);
                 if (dimClock >= seconds) { dimAlpha = dimTo; dimClock = float.PositiveInfinity; }
@@ -243,8 +244,9 @@ namespace MugsTech.Stage
                 if (!float.IsPositiveInfinity(fadeClock))
                 {
                     fadeClock += dt;
-                    barGroup.alpha = 1f - Mathf.Clamp01(fadeClock / PopMath.PhraseFadeSeconds);
-                    if (fadeClock >= PopMath.PhraseFadeSeconds)
+                    float fade = MugsTech.Style.VideoStyle.Active.Motion(PopMath.PhraseFadeSeconds);
+                    barGroup.alpha = fade <= 0f ? 0f : 1f - Mathf.Clamp01(fadeClock / fade);
+                    if (fadeClock >= fade)
                     {
                         bar.gameObject.SetActive(false);
                         fadeClock = float.PositiveInfinity;
@@ -253,7 +255,7 @@ namespace MugsTech.Stage
                 else if (!float.IsPositiveInfinity(phraseClock))
                 {
                     phraseClock += dt;
-                    float s = PopMath.PopScaleAt(phraseClock);
+                    float s = MugsTech.Style.VideoStyle.Active.CardsAnimate ? PopMath.PopScaleAt(phraseClock) : 1f;
                     bar.localScale = new Vector3(s, s, 1f);
                 }
             }

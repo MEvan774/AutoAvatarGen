@@ -83,8 +83,7 @@ public class VersusCard : ContentCard
 
     protected override void BuildUI()
     {
-        dimEnvelope = new BigTextTypography.DimEnvelope(
-            BigTextTypography.DimAlpha(QualitySettings.activeColorSpace == ColorSpace.Linear));
+        dimEnvelope = NewDimEnvelope();
 
         // Full-screen dim — first child, so it renders behind everything.
         dim = ContentCardUIBuilder.CreateImage(rectTransform, "Dim", new Color(0f, 0f, 0f, 0f));
@@ -346,7 +345,7 @@ public class VersusCard : ContentCard
         dimEnvelope.Open(clock);
 
         shownAt = clock;
-        stampStart = clock + VersusTypography.GlyphStart;
+        stampStart = clock + Anim(VersusTypography.GlyphStart);
         stampDrawn = false;
         entranceRunning = true;
         PoseEntrance();
@@ -380,7 +379,7 @@ public class VersusCard : ContentCard
         {
             Rect r = panelRects[i];
             float off = VersusTypography.OffscreenOffset(i, r, frame.x, frame.y);
-            float age = float.IsNaN(shownAt) ? -1f : clock - shownAt - VersusTypography.PanelStart(i);
+            float age = float.IsNaN(shownAt) ? -1f : Settled(clock - shownAt - Anim(VersusTypography.PanelStart(i)));
             float x = Mathf.Clamp01(age / VersusTypography.PanelSlideSeconds);
             float e = age < 0f ? 0f : anim.UseOvershoot
                 ? anim.Curve.Evaluate(x)
@@ -404,7 +403,7 @@ public class VersusCard : ContentCard
             // frame shows the full 1.6× (a beat landing mid-frame no longer
             // eats into the punch before anyone sees it).
             if (!stampDrawn) { stampDrawn = true; stampStart = clock; }
-            float age = clock - stampStart;
+            float age = Settled(clock - stampStart);
             badge.localScale = Vector3.one * VersusTypography.StampScaleAt(age);
             badgeGroup.alpha = 1f;
             if (age < VersusTypography.StampSeconds) done = false;
@@ -426,6 +425,7 @@ public class VersusCard : ContentCard
     public override void Hide(bool fast = false)
     {
         dimEnvelope.Close(clock);
+        if (HideOnCut()) return;
 
         if (fast)
         {

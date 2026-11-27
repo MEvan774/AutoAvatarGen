@@ -184,8 +184,7 @@ public class TimelineWideCard : ContentCard
 
     protected override void BuildUI()
     {
-        dimEnvelope = new BigTextTypography.DimEnvelope(
-            BigTextTypography.DimAlpha(QualitySettings.activeColorSpace == ColorSpace.Linear));
+        dimEnvelope = NewDimEnvelope();
 
         // Full-screen dim — first child, so it renders behind everything.
         dim = ContentCardUIBuilder.CreateImage(rectTransform, "Dim", new Color(0f, 0f, 0f, 0f));
@@ -327,7 +326,7 @@ public class TimelineWideCard : ContentCard
 
         n.AddedAt = instant ? clock - TimelineWideTypography.EntranceSeconds : clock;
         n.HandedOverAt = float.NaN;
-        if (prev != null) prev.HandedOverAt = n.AddedAt + TimelineTypography.PopStart;
+        if (prev != null) prev.HandedOverAt = n.AddedAt + Anim(TimelineTypography.PopStart);
         settling = true;
         StepNodes();
         return true;
@@ -718,7 +717,7 @@ public class TimelineWideCard : ContentCard
             if (!on) continue;
 
             // Line to the node (0.3 s) → the dot pops → the label slides in.
-            float age = float.IsNaN(n.AddedAt) ? Landed : clock - n.AddedAt;
+            float age = float.IsNaN(n.AddedAt) ? Landed : Settled(clock - n.AddedAt);
             float sincePop = age - TimelineTypography.PopStart;
             n.Dot.rectTransform.localScale = Vector3.one * TimelineTypography.DotScaleAt(sincePop);
             float slide = TimelineTypography.TextAt(sincePop);
@@ -729,7 +728,7 @@ public class TimelineWideCard : ContentCard
             n.Label.anchoredPosition = new Vector2(0f, TimelineWideTypography.IsAbove(i) ? restY + away : restY - away);
 
             // The newest node holds the accent; one handed over settles to 70 %.
-            float settled = float.IsNaN(n.HandedOverAt) ? 0f : TimelineTypography.SettleAt(clock - n.HandedOverAt);
+            float settled = float.IsNaN(n.HandedOverAt) ? 0f : TimelineTypography.SettleAt(Settled(clock - n.HandedOverAt));
             n.Dot.color = Color.Lerp(accent, Slate, settled);
             n.Date.color = Color.Lerp(accent, olderDate, settled);
             n.Group.alpha = Mathf.Lerp(1f, TimelineTypography.OlderAlpha, settled);
@@ -745,13 +744,13 @@ public class TimelineWideCard : ContentCard
         line.rectTransform.sizeDelta = new Vector2(Mathf.Max(0f, drawn), TimelineWideTypography.LineThicknessPx * k);
         track.color = WithAlpha(Slate, float.IsNaN(shownAt)
             ? TimelineWideTypography.TrackAlpha
-            : TimelineWideTypography.TrackAlphaAt(clock - shownAt));
+            : TimelineWideTypography.TrackAlphaAt(Settled(clock - shownAt)));
 
         if (spanRoot.gameObject.activeSelf != HasSpan) spanRoot.gameObject.SetActive(HasSpan);
         if (HasSpan)
         {
             // The bracket grows from its centre outward; the pill pops on it.
-            float age = float.IsNaN(spanAt) ? Landed : clock - spanAt;
+            float age = float.IsNaN(spanAt) ? Landed : Settled(clock - spanAt);
             float thickness = TimelineWideTypography.SpanRulePx * k;
             float half = spanBracket.width * 0.5f * TimelineWideTypography.SpanGrowAt(age);
             float cx = spanBracket.center.x;
@@ -780,6 +779,7 @@ public class TimelineWideCard : ContentCard
     {
         IsClosing = true;
         dimEnvelope.Close(clock);
+        if (HideOnCut()) return;
 
         if (fast)
         {
