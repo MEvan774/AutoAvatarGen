@@ -394,7 +394,10 @@ reports `videoStyle`.
   `MainMenuController.HandDrawn.cs`): `AutoAvatarGen.HandDrawn.PageColor`
   and `.Accent` ("#RRGGBB", default #FBF9F4 / #ED1C24), `.FontFile` (a
   .ttf / .otf; `Style/VideoStyleFont` builds a dynamic TMP asset with the
-  cards' own fonts as its fallback table, so ≠ ≈ → × still render) and
+  cards' own fonts as its fallback table, so ≠ ≈ → × still render — and
+  points its weight table at itself: TMP looks a bold or italic character up
+  in the weight table's typeface, then in the FALLBACKS, before the font's
+  own glyphs, so without that every bold label came out in Inter) and
   `.PresenterFolder`. Read in `BeginTake`; they do nothing in Classic.
 - **The style's presenter folder** holds one image per emotion name
   (`Neutral.png`, `Smirk.png`, …; any case; .png / .jpg / .jpeg). The rules
