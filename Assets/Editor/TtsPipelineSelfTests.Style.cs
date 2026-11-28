@@ -616,6 +616,25 @@ public static partial class TtsPipelineSelfTests
         log.IsTrue(font.fallbackFontAssetTable != null && font.fallbackFontAssetTable.Count >= 1, "the cards' own fonts are its fallbacks");
         log.IsTrue(font.fallbackFontAssetTable.Contains(CardTypography.InterExtraBold), "…the heavy face (it has the signs) among them");
 
+        // Bold and italic text is drawn in the style's font too — not in the card
+        // font behind it (on the first take with a font file every bold label was Inter).
+        foreach (var (style, weight, what) in new[]
+        {
+            (TMPro.FontStyles.Bold, TMPro.FontWeight.Bold, "bold"),
+            (TMPro.FontStyles.Italic, TMPro.FontWeight.Regular, "italic"),
+            (TMPro.FontStyles.Bold | TMPro.FontStyles.Italic, TMPro.FontWeight.Bold, "bold italic"),
+            (TMPro.FontStyles.Normal, TMPro.FontWeight.Regular, "regular"),
+        })
+        {
+            bool own = true;
+            foreach (char ch in "Sign-up target 40%")
+            {
+                TMPro.TMP_Character c = TMPro.TMP_FontAssetUtilities.GetCharacterFromFontAsset(ch, font, true, style, weight, out _);
+                if (c == null || !ReferenceEquals(c.textAsset, font)) own = false;
+            }
+            log.IsTrue(own, $"{what} text is drawn in the style's own font, not in a fallback");
+        }
+
         int viaFallback = 0;
         foreach (VersusTypography.VersusSign sign in VersusTypography.AllSigns())
         {
@@ -628,6 +647,11 @@ public static partial class TtsPipelineSelfTests
             }
             if (!own) viaFallback++;
             log.IsTrue(drawn, $"sign {glyph}: drawn with the style font or the card font behind it");
+            // …also where the badge asks for it in bold.
+            bool boldDrawn = true;
+            foreach (char ch in glyph)
+                if (TMPro.TMP_FontAssetUtilities.GetCharacterFromFontAsset(ch, font, true, TMPro.FontStyles.Bold, TMPro.FontWeight.Bold, out _) == null) boldDrawn = false;
+            log.IsTrue(boldDrawn, $"sign {glyph}: drawn in bold too");
         }
         Debug.Log($"[Style] font test: {viaFallback} Versus sign(s) come from the card font behind '{font.name}'.");
     }

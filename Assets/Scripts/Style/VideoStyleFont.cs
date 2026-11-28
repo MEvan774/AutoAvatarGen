@@ -59,6 +59,23 @@ namespace MugsTech.Style
 
             asset.name = Path.GetFileNameWithoutExtension(path) + " SDF (video style)";
             asset.hideFlags = HideFlags.DontUnloadUnusedAsset;
+
+            // One hand, one weight: the font is its own typeface for every weight
+            // and for italic. TMP looks a BOLD (or italic) character up in the
+            // weight table's typeface and, finding none there, in the FALLBACKS —
+            // before the font's own regular glyphs. With the cards' fonts as
+            // fallbacks every bold label, value and title therefore came out in
+            // Inter and only the regular lines in the style's font (the
+            // 2026-11-28 take). Listed as its own bold, it is found first; a glyph
+            // it really lacks still goes on to the fallbacks.
+            TMP_FontWeightPair[] weights = asset.fontWeightTable;
+            if (weights != null)
+                for (int i = 0; i < weights.Length; i++)
+                {
+                    weights[i].regularTypeface = asset;
+                    weights[i].italicTypeface = asset;
+                }
+
             asset.fallbackFontAssetTable = Fallbacks();
             asset.TryAddCharacters(PrewarmCharacters, out string missing);
             if (!string.IsNullOrEmpty(missing))
