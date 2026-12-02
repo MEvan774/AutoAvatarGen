@@ -283,6 +283,9 @@ before any card or media parser sees the script).
 - **A new tag still needs all of**: runtime parser, `KnownMarkers`,
   `_ALL_MARKERS`, both `StampMarker`s, `TagOnlyRetimer.UnstampDuration` when
   it has a `D=` slot, the guide — `Tier4_*` in the self-tests is the template.
+  A new card / picture / overlay family also takes `,Cut`: add it to
+  `TagCut`'s families and `_CUT_FAMILIES`, end its marker patterns with
+  `CutWord` / `_CUT`, and add it to the `CutTags` table (`Cut_*`).
 
 ## Video style (Classic / Hand-drawn)
 
@@ -344,6 +347,42 @@ reports `videoStyle`.
   `ClippingTypography.Pile.Animated`, `DimEnvelope(peak, fadeIn, fadeOut)`.
   The wide Quote's type-on is not motion in this sense: it keeps following
   its own menu switch.
+- **One tag can take the cut on its own: `,Cut` as its LAST word**
+  (`Style/TagCut.cs`, pure; the creator, 2026-12-02: cuts live in the
+  script, tag by tag, in Classic). A card, `{Image:}` / `{Video:}`,
+  `{Name:}` or `{Pop:}` written `…,Cut}` is shown as Hand-drawn shows it —
+  whole on its frame, gone on the frame it ends — and nothing else changes,
+  never *when*. It goes down Hand-drawn's own paths, never a second
+  implementation: `ContentCard.Animated` / `Anim` / `Settled` / `HideOnCut` /
+  `NewDimEnvelope` / `PlaysMotionSounds` are per card (`!cut &&
+  VideoStyle.Active.CardsAnimate`); `ContentZoneController` calls `SetCut`
+  before `Initialize`; the four dimmed cards rebuild their envelope in
+  `OnCutChanged` (it is built in BuildUI, before the cut is known);
+  `MoveToZone` never travels for a cut card. Media: `TagCut.MediaEntersOnCut`
+  / `PicturePushesIn` / `PageScrollsInSteps` in `ShowDisplayOnStage` — a
+  plain `,Cut` picture holds still and pages down, `,Push,Cut` (Image /
+  BigImage) keeps Classic's push-in and smooth scroll. Over a cut card or
+  picture (`,Over`) the dim goes on its frame (`handoverUnderCut`,
+  `HandoverUnderCutAway` — StepHandover runs in Update, before the trackers,
+  and on the first take left one frame of dim over nothing) and an image
+  doesn't fade behind him. A cut card is DRAWN on the frame the tracker makes
+  it, before its first Update: the four dimmed cards put their layer up in
+  `Show` (`if (IsCut) ApplyDim()`) — on the first take the Versus and the
+  BigText came one frame without their dim. Hand-drawn has the same one-frame
+  gap (its full-screen cards' first frame) and was left as it renders. Name: `LabelMotion`; Pop: `runCut`, from the
+  run's FIRST phrase — every run takes its opener's cut; a `,Cut` on a later
+  item, an End or a `{Mark}` is accepted and changes nothing.
+  **How old scripts are kept:** each runtime parser first takes the trailing
+  words off its own families (`TagCut.TakeCards` / `TakeMedia` / `TakeNames`
+  / `TakePops`, remembered by the tag's start index), so every regex sees the
+  text it always saw; both stampers peel them (`TagCut.SplitTail` /
+  `_split_cut_tail`), stamp the bare tag as ever and put them back last;
+  `KnownMarkers` / `_ALL_MARKERS` take an optional `CutWord` / `_CUT` at each
+  card's end (a two-line card would otherwise be read aloud);
+  `UnstampDuration` needs nothing (the words ride in the tag's tail).
+  `{BigMedia:Strike,Cut}` is still a strike of the logo called Cut. A new
+  card family must join `TagCut.CardFamilies` and `_CUT_FAMILIES`. The
+  `Cut_*` self-tests hold all of it; `VideoStyleProfile` is untouched.
 - **The sounds of a move are not heard in Hand-drawn** (`PlaysMotionSounds`:
   the stage's whoosh / pop, a Stat's count clicks). A tag's own sound (card
   in, BigText line — once per frame when several lines land together —,

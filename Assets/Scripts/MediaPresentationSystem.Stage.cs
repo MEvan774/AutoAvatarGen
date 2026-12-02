@@ -1417,6 +1417,12 @@ public partial class MediaPresentationSystem
         float timed = marker.holdsOpen || !isImage ? 0f
                     : marker.displayDuration > 0f ? marker.displayDuration : DefaultMediaSeconds;
 
+        // ",Cut" on its tag (MugsTech.Style.TagCut): there on its frame and
+        // holding still — or, written ",Push,Cut", keeping Classic's own motion.
+        mediaShownCut = marker.cut;
+        mediaPushes = StagePrefs.PushIn && TagCut.PicturePushesIn(marker.cut, marker.keepsMotion, VideoStyle.Active);
+        mediaPagesDown = TagCut.PageScrollsInSteps(marker.cut, marker.keepsMotion, VideoStyle.Active);
+
         mediaMotion = MediaMotion.None;
         mediaMotionClock = 0f;
         mediaMotionDuration = timed;
@@ -1497,7 +1503,7 @@ public partial class MediaPresentationSystem
             }
             else
             {
-                if (MediaPushesIn) mediaMotion = MediaMotion.PostPush;
+                if (mediaPushes) mediaMotion = MediaMotion.PostPush;
                 MediaDisplayShadow.CutoutShownWhole = tex;   // the display is the post's own rectangle: it casts the cards' shadow
                 shown = $"a post, whole: {mediaPost.SlotSize.x / slotW:P0} of the frame's width";
             }
@@ -1537,7 +1543,7 @@ public partial class MediaPresentationSystem
                 shown = $"a drawing, whole: {rt.sizeDelta.x / slotW:P0} × {rt.sizeDelta.y / slotH:P0} of the frame";
             }
             else mediaCoverUv = MediaMotionMath.CoverUv(aspect, slotW / slotH);
-            if (mediaMotion == MediaMotion.None && isImage && MediaPushesIn) mediaMotion = MediaMotion.PushIn;
+            if (mediaMotion == MediaMotion.None && isImage && mediaPushes) mediaMotion = MediaMotion.PushIn;
         }
         ApplyMediaMotion();
 
@@ -1549,9 +1555,10 @@ public partial class MediaPresentationSystem
                                           : ShotKindOf(marker.mediaName) == MediaMotionMath.ShotKind.Article));
 
         // A run cuts to its next item; in a Video style whose media doesn't
-        // animate, every image and clip is there on its frame.
+        // animate, every image and clip is there on its frame — and so is
+        // one written with ",Cut".
         bool run = mediaHandoverPending && mediaIsFullFrame;
-        bool cut = run || !VideoStyle.Active.MediaAnimates;
+        bool cut = TagCut.MediaEntersOnCut(run, marker.cut, VideoStyle.Active);
         ReleaseMediaHandover(hide: false);
         mediaDisplay.gameObject.SetActive(true);
         // {Position:Off,Cut} is waiting for this picture: it comes in OVER him.
@@ -1566,7 +1573,8 @@ public partial class MediaPresentationSystem
             if (mediaDisplayGroup != null) mediaDisplayGroup.alpha = 1f;
             Debug.Log($"[Media] t={StageClock():F2}s {what} cut in (" +
                       (mediaIsFullFrame ? "full frame" : onRight ? "right slot" : "left slot") +
-                      (run ? ", a media run" : "") + (shown != null ? "; " + shown : "") + ")");
+                      (run ? ", a media run" : "") + (marker.cut ? (marker.keepsMotion ? ", ,Push,Cut" : ", ,Cut") : "") +
+                      (shown != null ? "; " + shown : "") + ")");
         }
         else if (mediaIsFullFrame)
         {
@@ -1613,13 +1621,20 @@ public partial class MediaPresentationSystem
         mediaEntrySequence = seq;
     }
 
-    // "Push in on full-frame images": the main-menu switch, in a Video style whose media pushes in at all.
-    static bool MediaPushesIn => StagePrefs.PushIn && VideoStyle.Active.MediaPushesIn;
+    // The picture on the slot now: written with ",Cut" (it then holds still
+    // and goes on its cut, even in front of him), whether it may push in
+    // ("Push in on full-frame images": the main-menu switch, in a Video style
+    // whose media pushes in at all, not after a plain ,Cut), and whether a
+    // page goes down in page-down jumps. Set as each one is shown.
+    private bool mediaShownCut;
+    private bool mediaPushes;
+    private bool mediaPagesDown;
 
-    // A scroll's progress as this take shows it: smooth, or — in a Video style
-    // without motion — held on page-down stops (the same page at the same moments).
-    static float Paged(float progress, float travelFrames) =>
-        VideoStyle.Active.ScrollsInSteps ? MediaMotionMath.PageDownProgress(progress, travelFrames) : progress;
+    // A scroll's progress as this picture shows it: smooth, or — in a Video
+    // style without motion, or after a plain ",Cut" — held on page-down stops
+    // (the same page at the same moments).
+    float Paged(float progress, float travelFrames) =>
+        mediaPagesDown ? MediaMotionMath.PageDownProgress(progress, travelFrames) : progress;
 
     // One frame of the media's own motion (called from the display loops).
     void StepMediaMotion(float dt)

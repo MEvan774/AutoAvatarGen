@@ -113,6 +113,33 @@ _STYLE_ALT = r'Cut|BlinkHeavy|Blink|SquashStretch|Crossfade|Shake|Grow|Shrink'
 # tried as later alternatives.)
 _EMOTION = rf'\{{[A-Za-z]\w*(?:,(?:{_STYLE_ALT}))?\}}'
 
+# ",Cut" as a card / overlay tag's LAST word: the tag is shown on a cut.
+# ",Push,Cut" on a BigImage (and {Image:} / {Video:}, whose pattern takes any
+# words): it cuts in and keeps its own motion. Optional at the very end of each
+# pattern, so a tag without them matches exactly as before. Lockstep with
+# TtsScriptProcessor.cs (CutWord / PictureCutWords) and Style/TagCut.cs.
+_CUT = r'(?:,\s*Cut)?'
+_PICTURE_CUT = r'(?:(?:,\s*Push)?,\s*Cut)?'
+
+# The families that take it, and one tag's inside split into the tag without
+# its trailing words and those words (TagCut.SplitTail).
+_CUT_FAMILIES = (r'Headline|Excerpt|Quote|Stat|Logo|BRoll|Compare|Versus|Document|Timeline|Map|Graph|'
+                 r'Clipping|Mark|BigMedia|BigText|BigImage|Image|Video|Name|Pop')
+_CUT_TAIL = re.compile(r'^(' + _CUT_FAMILIES + r'):((?:[^{}"\n]|"[^"]*")+?)(,\s*Push)?(,\s*Cut)$', re.DOTALL)
+
+
+def _split_cut_tail(inner: str):
+    """(bare inside, trailing words) for a tag ending in ,Cut / ,Push,Cut — else None."""
+    if not inner.endswith('Cut'):
+        return None
+    m = _CUT_TAIL.match(inner)
+    if not m:
+        return None
+    if m.group(1) == 'BigMedia' and m.group(2) == 'Strike' and not m.group(3):
+        return None   # {BigMedia:Strike,Cut} strikes the logo called "Cut", as it always did
+    return f"{m.group(1)}:{m.group(2)}", (m.group(3) or '') + m.group(4)
+
+
 _ALL_MARKERS = re.compile(
     _EMOTION                                                # emotion states — ANY bare {Word} / {Word,Style}
     + (r'|\{Timestamp:"[^"]*"\}'                            # YouTube chapter markers (never voiced/shown)
@@ -128,28 +155,28 @@ _ALL_MARKERS = re.compile(
        # held pair form ({Quote:...,Start}…{Quote:End}), mirroring
        # {Black:Start}…{Black:End}. The bare {Tag:End} closing edge is its own
        # alternative below the BRoll line. Lockstep with TtsScriptProcessor.cs.
-       r'|\{Headline:"[^"]*","[^"]*",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:bigCenter|Left|Right))?\}'  # headline cards (+optional bigCenter / side)
-       r'|\{Excerpt:"[^"]*","[^"]*","[^"]*",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?\}'   # excerpt cards (+optional side)
-       r'|\{Quote:"[^"]*","[^"]*","[^"]*",(?:\d+(?:\.\d+)?|Start)(?:,\s*Photo=[^,}]+)?(?:,\s*(?:Left|Right))?\}'     # quote cards (+optional ,Photo=image_name portrait, +optional side); lockstep with TtsScriptProcessor.cs
-       r'|\{Stat:"[^"]*","[^"]*","[^"]*",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Win|Loss|NoArrow|Left|Right)){0,2}\}'  # stat cards (+optional arrow keyword and/or side, either order)
-       r'|\{Logo:[^,}]+,(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?\}'                       # logo cards (+optional side)
-       r'|\{BRoll:[^,}]+,(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?\}'                      # broll cards (+optional side)
-       r'|\{Compare:"[^"]*","[^"]*","[^"]*","[^"]*","[^"]*",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?\}'  # compare cards: value A, label A, value B, label B, source (+optional side); lockstep with TtsScriptProcessor.cs
-       r'|\{Versus:"[^"]*","[^"]*","[^"]*","[^"]*",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Vs|Equals|Greater|Less|Plus|Or|Arrow|Approx|Times))?\}'  # versus cards: left label, left text, right label, right text (+optional ,Vs); lockstep with TtsScriptProcessor.cs
-       r'|\{Document:"[^"]*","[^"]*","[^"]*",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Allegation|Filing|Ruling|Report))?(?:,\s*(?:Left|Right))?\}'  # document cards: passage, phrase, source (+optional stamp, +optional side); lockstep with TtsScriptProcessor.cs
-       r'|\{Timeline:"[^"]*","[^"]*"(?:,\s*(?:Left|Right|Wide))?\}'  # timeline nodes: date, event (+optional side — or ,Wide for the full-screen horizontal one — on the first); no duration; lockstep with TtsScriptProcessor.cs
-       r'|\{Timeline:Span,"[^"]*"\}'                         # the wide timeline's closing bracket and label
-       r'|\{Map:"[^"]*","[^"]*","[^"]*","[^"]*",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?\}'  # map cards: region, countries (ISO codes joined with +), caption, source (+optional side); lockstep with TtsScriptProcessor.cs
-       r'|\{(?:Headline|Excerpt|Quote|Stat|Logo|BRoll|Compare|Versus|Document|Timeline|Map|Name|Graph|Clipping|Pop):End\}' # held pair closing edge ({Tag:...,Start}…{Tag:End})
-       r'|\{Name:"[^"]*","[^"]*",(?:\d+(?:\.\d+)?|Start)\}'  # {Name:"name","role",duration|Start} — a name label over a full-frame photo or clip; lockstep with TtsScriptProcessor.cs
-       r'|\{Graph:"[^"]*","[^"]*","[^"]*",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Bars|Line|Share))?(?:,\s*Cropped)?\}'  # {Graph:"title","label=value;…","source",duration|Start[,Bars|,Line|,Share][,Cropped]}
-       r'|\{Clipping:"[^"]*","[^"]*","[^"]*"\}'              # one sheet of a press-clipping run (no duration)
-       r'|\{Mark:"[^"]*"\}'                                  # {Mark:"phrase"} — the open text card's highlighter moves on
-       r'|\{Pop:"[^"]*"\}'                                   # {Pop:"phrase"} — one spoken phrase at a time, centre screen
-       r'|\{BigMedia:[^,}]+(?:,\d+(?:\.\d+)?)?\}'           # big-media feature cards — duration OPTIONAL (the line-by-line logo run {BigMedia:name}…{BigMedia:End}); lockstep with TtsScriptProcessor.cs
-       r'|\{BigMedia:Strike,[^,}]+\}'                        # {BigMedia:Strike,name} — crosses out a logo of the open run
-       r'|\{BigText:[^,}]+(?:,\d+(?:\.\d+)?)?\}'            # big-text cards — duration OPTIONAL (persistent {BigText:LINE}…{BigText:End} flow); lockstep with TtsScriptProcessor.cs
-       r'|\{BigImage:[^,}]+,\d+(?:\.\d+)?(?:,\s*Scroll)?\}' # big-image article cards (+optional ,Scroll)
+       r'|\{Headline:"[^"]*","[^"]*",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:bigCenter|Left|Right))?' + _CUT + r'\}'  # headline cards (+optional bigCenter / side)
+       r'|\{Excerpt:"[^"]*","[^"]*","[^"]*",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?' + _CUT + r'\}'   # excerpt cards (+optional side)
+       r'|\{Quote:"[^"]*","[^"]*","[^"]*",(?:\d+(?:\.\d+)?|Start)(?:,\s*Photo=[^,}]+)?(?:,\s*(?:Left|Right))?' + _CUT + r'\}'     # quote cards (+optional ,Photo=image_name portrait, +optional side); lockstep with TtsScriptProcessor.cs
+       r'|\{Stat:"[^"]*","[^"]*","[^"]*",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Win|Loss|NoArrow|Left|Right)){0,2}' + _CUT + r'\}'  # stat cards (+optional arrow keyword and/or side, either order)
+       r'|\{Logo:[^,}]+,(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?' + _CUT + r'\}'                       # logo cards (+optional side)
+       r'|\{BRoll:[^,}]+,(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?' + _CUT + r'\}'                      # broll cards (+optional side)
+       r'|\{Compare:"[^"]*","[^"]*","[^"]*","[^"]*","[^"]*",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?' + _CUT + r'\}'  # compare cards: value A, label A, value B, label B, source (+optional side); lockstep with TtsScriptProcessor.cs
+       r'|\{Versus:"[^"]*","[^"]*","[^"]*","[^"]*",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Vs|Equals|Greater|Less|Plus|Or|Arrow|Approx|Times))?' + _CUT + r'\}'  # versus cards: left label, left text, right label, right text (+optional ,Vs); lockstep with TtsScriptProcessor.cs
+       r'|\{Document:"[^"]*","[^"]*","[^"]*",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Allegation|Filing|Ruling|Report))?(?:,\s*(?:Left|Right))?' + _CUT + r'\}'  # document cards: passage, phrase, source (+optional stamp, +optional side); lockstep with TtsScriptProcessor.cs
+       r'|\{Timeline:"[^"]*","[^"]*"(?:,\s*(?:Left|Right|Wide))?' + _CUT + r'\}'  # timeline nodes: date, event (+optional side — or ,Wide for the full-screen horizontal one — on the first); no duration; lockstep with TtsScriptProcessor.cs
+       r'|\{Timeline:Span,"[^"]*"' + _CUT + r'\}'                         # the wide timeline's closing bracket and label
+       r'|\{Map:"[^"]*","[^"]*","[^"]*","[^"]*",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?' + _CUT + r'\}'  # map cards: region, countries (ISO codes joined with +), caption, source (+optional side); lockstep with TtsScriptProcessor.cs
+       r'|\{(?:Headline|Excerpt|Quote|Stat|Logo|BRoll|Compare|Versus|Document|Timeline|Map|Name|Graph|Clipping|Pop):End' + _CUT + r'\}' # held pair closing edge ({Tag:...,Start}…{Tag:End})
+       r'|\{Name:"[^"]*","[^"]*",(?:\d+(?:\.\d+)?|Start)' + _CUT + r'\}'  # {Name:"name","role",duration|Start} — a name label over a full-frame photo or clip; lockstep with TtsScriptProcessor.cs
+       r'|\{Graph:"[^"]*","[^"]*","[^"]*",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Bars|Line|Share))?(?:,\s*Cropped)?' + _CUT + r'\}'  # {Graph:"title","label=value;…","source",duration|Start[,Bars|,Line|,Share][,Cropped]}
+       r'|\{Clipping:"[^"]*","[^"]*","[^"]*"' + _CUT + r'\}'              # one sheet of a press-clipping run (no duration)
+       r'|\{Mark:"[^"]*"' + _CUT + r'\}'                                  # {Mark:"phrase"} — the open text card's highlighter moves on
+       r'|\{Pop:"[^"]*"' + _CUT + r'\}'                                   # {Pop:"phrase"} — one spoken phrase at a time, centre screen
+       r'|\{BigMedia:[^,}]+(?:,\d+(?:\.\d+)?)?' + _CUT + r'\}'           # big-media feature cards — duration OPTIONAL (the line-by-line logo run {BigMedia:name}…{BigMedia:End}); lockstep with TtsScriptProcessor.cs
+       r'|\{BigMedia:Strike,[^,}]+' + _CUT + r'\}'                        # {BigMedia:Strike,name} — crosses out a logo of the open run
+       r'|\{BigText:[^,}]+(?:,\d+(?:\.\d+)?)?' + _CUT + r'\}'            # big-text cards — duration OPTIONAL (persistent {BigText:LINE}…{BigText:End} flow); lockstep with TtsScriptProcessor.cs
+       r'|\{BigImage:[^,}]+,\d+(?:\.\d+)?(?:,\s*Scroll)?' + _PICTURE_CUT + r'\}' # big-image article cards (+optional ,Scroll)
        r'|\[[^\]]*\]'                                       # [stage directions] (any chars, incl. commas)
        # SAFETY NET — last alternative, so every pattern above still wins first.
        # Anything else wrapped in {...} on a single line is a tag we don't know
@@ -566,6 +593,16 @@ def _stamp_marker(marker: str, t: float) -> str:
     # [stage direction]
     if marker.startswith('['):
         return f"[{inner},{ts}]"
+
+    # ",Cut" (or ",Push,Cut") as the last word of a card, picture or overlay tag:
+    # stamp the tag as it is without them, then put them back last. A tag without
+    # them never gets here. (Emotions, {Position:} and {Zoom:} carry their own
+    # ",Cut" in their own grammar and are stamped below as ever.)
+    # Lockstep with TtsScriptProcessor.StampMarker.
+    cut_tail = _split_cut_tail(inner)
+    if cut_tail:
+        stamped = _stamp_marker('{' + cut_tail[0] + '}', t)
+        return stamped[:-1] + cut_tail[1] + '}'
 
     # {Timestamp:"Label"} — pure timeline/chapter marker; never voiced or shown.
     # Just append the timestamp: {Timestamp:"Label"} -> {Timestamp:"Label",T=X.XXX}

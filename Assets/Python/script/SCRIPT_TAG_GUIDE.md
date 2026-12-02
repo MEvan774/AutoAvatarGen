@@ -77,8 +77,11 @@ Paste this whole file to the model before asking it to write a script, or keep i
 | Chapter timestamp ✅ | `{Timestamp:"Cold Open"}` | no |
 | Thumbnail echo ✅ | `{Echo:"NO KEY LEAKED?","LEAKED",3}` — the thumbnail's HEADLINE and accent word, **once**, on its own line under the cold open's opening tags | yes (seconds it holds) |
 | Section heading ✅ | `## COLD OPEN` | n/a |
+| Cut (one card or picture) | **`,Cut` as the tag's last word** on any card, `{Image:}`, `{Video:}`, `{Name:}` or `{Pop:}` — `{Stat:"…","…","…",5,Win,Right,Cut}`, `{Image:name,4,Cut}`; on a picture `,Push,Cut` cuts in and keeps the slow push-in | no (it changes how, never when) |
 
 **Held side cards, big headlines & images:** every side card (`Headline`/`Excerpt`/`Quote`/`Stat`/`Compare`/`Document`/`Map`/`Logo`/`BRoll`), the `,bigCenter` headline, `Versus`, and `{Image:}` may write **`Start`** in place of its duration number; the card then stays up until its matching `{Tag:End}` — e.g. `{Quote:"…","…","…",Start}` … `{Quote:End}`, or `{Headline:"…","…",Start,bigCenter}` … `{Headline:End}`. Same in-tag/out-tag principle as `{Black:Start}`…`{Black:End}` and `{Video:name}`…`{Video:End}` — see §4 *"Holding a card"*.
+
+**Cutting one tag:** write `,Cut` as the **last** word of a card, picture or overlay tag and that one tag is shown on a cut — whole on its word, gone on the frame it ends — while everything around it eases as usual. See §4 *"Cut a card or picture in and out"*.
 
 **Legend — does the tag need a real asset to exist?**
 - ✅ **Self-contained — always works.** The tag carries its own text; nothing external to resolve. Safe to use anytime.
@@ -387,6 +390,27 @@ Crossfades the animated background to a new mood over ~3 seconds. Variants: `Cal
 ```
 > No-op if the scene has no background mood system wired up — safe to use either way.
 
+### Cut a card or picture in and out — `,Cut`
+Any **one** card, picture or overlay can be shown on a **cut** instead of easing in and out: write **`,Cut` as the tag's last word** — after everything else it takes (the duration or `Start`, a side, a Stat arrow, a Document stamp, a Versus sign, `,bigCenter`, `,Photo=`, `,Scroll`, `,Wide`, `,Bars`/`,Line`/`,Share`, `,Cropped`).
+```
+{Position:Right,Cut}
+{Stat:"$31.6B","Services revenue","last quarter",5,Win,Left,Cut}
+{BigText:THE BUTTON,Cut}
+{Versus:"They say","Free","The bill says","$9.99 a month",5,Cut}
+{Image:apple_store_front,4,Cut}
+{Video:store_broll,Cut}
+{BigMedia:apple+google,4,Cut}
+{BigImage:article_macrumors_crackgate,6,Cut}
+{Clipping:"Apple Store Subscription Sign-Up Controversy Exposed","Subscription Sign-Up","MacRumors",Cut}
+{Pop:"On their device.",Cut}
+```
+- **What it does.** That one tag is shown the way the Hand-drawn style shows every tag (§5 *"Video style"*): the card is there **complete** on the frame its tag fires — no slide, no fade, its entrance already over (the number counted, the bars full, the line drawn, the highlight on, the stamp down, every line of the tag at once) — and **gone on the frame it ends** (its End, its time, or the next card replacing it). What belongs to the card goes with it: its dim over the scene is there and gone on those same frames; it holds still (no idle float); it doesn't glide to the wide slot when Mugs leaves, or back when he returns — it is simply in the new slot. Its own sound still plays (card in, a BigText line, a clipping's paper); a Stat's count-up clicks don't (nothing counts up).
+- **Nothing else changes — and never *when*.** The look stays Classic. The tag before it, the tag after it, Mugs and the camera do exactly what they did without the keyword. A cut card written under a gliding `{Position:…}` still waits for him to land; a card waiting behind another still waits for that one to leave, and that one still fades out unless it, too, was written `,Cut` (two cut cards swap on one frame). For a whole beat to snap, write `{Position:…,Cut}` above it as well — and release a zoom run with `{Zoom:Out,Cut}` rather than `,D=`, which always glides back.
+- **The opening tag only.** A held card's `{…:End}` needs nothing: the cut belongs to the card from its opening tag. A **run** takes its cut from its **first** tag — BigText line by line, logos one by one (and their `{BigMedia:Strike,…}`), Timeline nodes and their `Span`, Clipping sheets, a Pop run: every later item is simply there on its word, and a `{Mark:…}` lands the way the card it marks was opened. A `,Cut` on a later item, an End or a mark is accepted and changes nothing.
+- **Pictures.** `{Image:…,Cut}` and `{Video:…,Cut}` are there on their frame, without the slide and fade, and gone on the frame they end (a picture always leaves on a cut). A cut picture **holds still**: no push-in, and a page that scrolls (an `article_…` capture, a tall `x_post_…`, a `,Scroll` page) goes down in page-down jumps. To cut in and still keep Classic's slow push-in and smooth scroll, write **`,Push,Cut`** — `{Image:apple_store_front,4,Push,Cut}`, also on `{BigImage:…}` (on a clip it changes nothing). Standing in front of a cut picture or card (`{Position:…,Over}`), Mugs's dim goes on the frame it does.
+- **Where it changes nothing.** In the Hand-drawn style, where every tag already cuts. `{Position:…}`, `{Zoom:…}` and the emotions have their own `,Cut` (see their entries); `{Black}` always cuts; `{Transition}` and `{Mood}` are not changed by it.
+- **Last, or it isn't the keyword.** `{Image:name,Cut,4}` is a malformed tag and shows nothing. Spell it `Cut`, capitalised, with no space.
+
 ### Media & asset cards — names must be real (read before using any 📁 or 🎬 tag)
 
 Six tags don't carry their own content — they **look up a name** and display whatever file/asset that name points at. If the name doesn't resolve, the tag is still stripped from the narration (so it isn't read aloud) but **the card shows nothing** — a blank slot, or for `BigMedia` a plain-text fallback of the name. This silent failure is the #1 reason "a media card didn't work."
@@ -412,7 +436,7 @@ Rules for every 📁 / 🎬 tag:
 ### Image — `{Image:name}` or `{Image:name,seconds}`  📁
 Shows an image in the media area. `name` is the file name (**extension omitted**) found in any of the image folders under the media root (`Images/`, `CEO/`, `TwitterPosts/`, `Flags/`, `Logos/`, `Drawings/` — the folder itself is never written in the tag) — see *"Media & asset cards"* above; use a real name from `MEDIA_LIBRARY.md`. Duration optional — defaults to **3s**.
 
-**Choosing a side — optional `,Left` / `,Right` (last value).** Like the side content cards, the image sits on the **left** of the screen by default and slides in from that side with the same eased overshoot entry the cards use. Append `,Left` or `,Right` as the **final** value to pick the side it rests on (and slides in from) — `,Right` mirrors the media slot to the right of the screen. Place the presenter on the opposite side (`{Position:...}`) so they don't overlap it.
+**Choosing a side — optional `,Left` / `,Right` (last value — only a `,Cut` may follow it).** Like the side content cards, the image sits on the **left** of the screen by default and slides in from that side with the same eased overshoot entry the cards use. Append `,Left` or `,Right` as the **final** value (before an optional `,Cut`) to pick the side it rests on (and slides in from) — `,Right` mirrors the media slot to the right of the screen. Place the presenter on the opposite side (`{Position:...}`) so they don't overlap it.
 ```
 {Image:privacy_headline,4}
 {Image:privacy_headline,4,Right}
@@ -450,6 +474,8 @@ Look at the cliff in March. That is the exact day the policy leaked, and the mar
 {Image:End}
 ```
 
+**On a cut — `,Cut` (last word).** `{Image:name,4,Cut}` is there on its frame and holds still; `{Image:name,4,Push,Cut}` cuts in and keeps the push-in. See *"Cut a card or picture in and out"* above.
+
 ### Video — `{Video:name}` … `{Video:End}`  📁
 Plays a video clip file from the `BRoll/` disk folder — `name` is the **filename without extension** (a real one from `MEDIA_LIBRARY.md`). **The clip is always silent and the narration keeps playing right over it** — treat it as b-roll under the voice, not as a break in the read. (Not to be confused with the `{BRoll:description}` **side card**, which resolves a description through the Unity asset — see *"Media & asset cards"*.)
 
@@ -478,15 +504,19 @@ A number is still accepted (`{Video:name,6}`) but it only sets a *minimum* — i
 {Video:datacenter_broll,6}
 ```
 
-**Choosing a side — optional `,Left` / `,Right` (last value, opening tag only).** Like `{Image:}` and the side cards, the clip plays on the **left** of the screen by default and slides in with the cards' eased overshoot entry. Append `,Left` or `,Right` as the **final** value of the *opening* tag to pick the side it rests on (and slides in from) — never on `{Video:End}`. Place the presenter on the opposite side so they don't overlap it.
+**Choosing a side — optional `,Left` / `,Right` (last value — only a `,Cut` may follow it — opening tag only).** Like `{Image:}` and the side cards, the clip plays on the **left** of the screen by default and slides in with the cards' eased overshoot entry. Append `,Left` or `,Right` as the **final** value of the *opening* tag to pick the side it rests on (and slides in from) — never on `{Video:End}`. Place the presenter on the opposite side so they don't overlap it.
 ```
 {Video:hardDriveSpinning,Right}
 {Video:datacenter_broll,6,Right}
 ```
 
+**On a cut — `,Cut` (last word, opening tag only).** `{Video:name,Cut}` is there on its first frame, without the slide. See *"Cut a card or picture in and out"* above.
+
 ### Content cards (side panel — character must be Left/Right)
 
-**Choosing a side — optional `,Left` / `,Right`.** Every card in this group appears on the **left** of the screen by default. Add `,Left` or `,Right` as the **final** value (right after the duration) to choose which side it **sits on** (and slides in from); omit it to keep the default (`Left`). A `,Right` card mirrors the left layout over to the right side of the screen. This is independent of rule 8 — the character must still be at `Left`/`Right` for any side card to show at all, and the card's side does **not** move the character (place the presenter with `{Position:...}` so they don't overlap a same-side card). (For `Headline`, the side is an alternative to `,bigCenter` — a `bigCenter` headline is centered, so it takes no side.)
+**Choosing a side — optional `,Left` / `,Right`.** Every card in this group appears on the **left** of the screen by default. Add `,Left` or `,Right` as the **final** value (right after the duration; only a `,Cut` may follow it) to choose which side it **sits on** (and slides in from); omit it to keep the default (`Left`). A `,Right` card mirrors the left layout over to the right side of the screen. This is independent of rule 8 — the character must still be at `Left`/`Right` for any side card to show at all, and the card's side does **not** move the character (place the presenter with `{Position:...}` so they don't overlap a same-side card). (For `Headline`, the side is an alternative to `,bigCenter` — a `bigCenter` headline is centered, so it takes no side.)
+
+**On a cut — `,Cut` (last word, every card in this group).** The card is whole on its word and gone on the frame it ends — see *"Cut a card or picture in and out"* above. `{Stat:"…","…","…",5,Loss,Right,Cut}`, `{Quote:"…","…","…",Start,Cut}` … `{Quote:End}`.
 
 **Holding a card — `Start` … `{Tag:End}` (optional, every card in this group except `Timeline`, which is always held).** When a card should stay up for as long as some narration runs — which you can't know in seconds — swap its duration number for the keyword **`Start`** and close it with the matching End tag (`{Headline:End}`, `{Excerpt:End}`, `{Quote:End}`, `{Stat:End}`, `{Logo:End}`, `{BRoll:End}`, `{Compare:End}`, `{Document:End}`, `{Map:End}`) placed after the last line the card should cover. Same in-tag/out-tag principle as `{Black:Start}`…`{Black:End}`, `{Video:name}`…`{Video:End}` and `{Zoom:ExtremeIn}`…`{Zoom:ExtremeOut}`: the card slides in exactly where the `Start` tag sits and leaves exactly where the End tag sits, so its timing always matches the words.
 ```
@@ -517,7 +547,7 @@ Fields: `"headline","source",duration|Start[,bigCenter|,Left|,Right]`
 [dry] Nobody was supposed to notice.
 {Headline:End}
 ```
-- `Start` sits **exactly where the duration number would**, and `,bigCenter` stays **last**: `"…","…",Start,bigCenter` — never `bigCenter,Start`.
+- `Start` sits **exactly where the duration number would**, and `,bigCenter` stays **last** (only a `,Cut` may follow it): `"…","…",Start,bigCenter` — never `bigCenter,Start`.
 - It's closed by the plain **`{Headline:End}`** — there is no `{BigCenter:End}`. Same End tag as a held side headline; don't hold a side headline and a big headline at the same time.
 - It works from **any position, including `Center`** — it covers the presenter, and its `{Headline:End}` lands even while the presenter is centered.
 - **Always close the pair.** An unclosed big headline is force-closed when the narration ends, with a warning — but a `{Transition:…}` or a `{Zoom:ExtremeIn}` still wipes it first (its later `{Headline:End}` is then harmless).
@@ -555,7 +585,7 @@ Fields: `"value","label","context",duration[,Win|,Loss|,NoArrow][,Left|,Right]`
 - `,Loss` — a big **red arrow pointing down**; the number and context line turn red. Use it for a drop, a loss, a decline.
 - `,NoArrow` — no arrow. **This is also what you get when you write no keyword at all**, so it's only there for when you want to be explicit.
 - **Leave the arrow off for a neutral number** — a count, a date, a size, a share (`"8","Airlines Asked"`, `"0.3%","Users Who Read Full ToS"`). An arrow claims a direction; don't add one unless the stat actually went up or down.
-- The keyword sits **right after the duration (or `Start`)**; if the card also takes a side, the side stays **last**: `{Stat:"…","…","…",5,Loss,Right}`, `{Stat:"…","…","…",Start,Win}`. Opening tag only — never on `{Stat:End}`. **Stat only** — writing `,Win`/`,Loss` on any other card makes that card silently not appear.
+- The keyword sits **right after the duration (or `Start`)**; if the card also takes a side, the side stays **last** (before an optional `,Cut`): `{Stat:"…","…","…",5,Loss,Right}`, `{Stat:"…","…","…",Start,Win}`. Opening tag only — never on `{Stat:End}`. **Stat only** — writing `,Win`/`,Loss` on any other card makes that card silently not appear.
 
 **Logo** 🎬 — a single company logo. `name` must be a **company name configured in the Unity `ContentCardAssets` asset** (case-insensitive), *not* a filename — see *"Media & asset cards"*. Use a name from `MEDIA_LIBRARY.md`. No commas.
 ```
@@ -596,7 +626,7 @@ Fields: `"passage","phrase to highlight","source",duration|Start[,Allegation|,Fi
   | `Report` | **REPORT**, grey |
 
   No keyword → no stamp. **Use `Allegation` for anything a lawsuit, complaint or regulator claims that hasn't been decided** — it puts "not proven in court" on screen for you. `Ruling` only for an actual court decision.
-- If the card also takes a side, the side stays **last**: `…,Start,Allegation,Right` — never `…,Right,Allegation`.
+- If the card also takes a side, the side stays **last** (before an optional `,Cut`): `…,Start,Allegation,Right` — never `…,Right,Allegation`.
 
 **Mark** ✅ — `{Mark:"phrase"}` moves the highlighter on. While a `Document`, `Excerpt` or `Clipping` is up, each `{Mark:…}` sweeps the marker across **another phrase of its text**, on the word where the tag sits; the earlier highlight fades to a pale tint and stays. Put it mid-sentence, right before the words that read the phrase out.
 ```
@@ -659,6 +689,8 @@ Fields: `"region","countries","caption","source",duration|Start[,Left|,Right]` �
 
 ### Feature cards (fullscreen, in front of the character)
 
+**On a cut — `,Cut` (last word).** Every card here can be written with it — `{BigText:THE BUTTON,Cut}`, `{Versus:"…","…","…","…",5,Cut}`, `{Graph:"…","…","…",6,Bars,Cut}`, `{BigMedia:Google,Cut}` opening a logo run — and is then whole on its word, dim and all, and gone on the frame it ends. See *"Cut a card or picture in and out"* above.
+
 **BigMedia** 🎬 — 1 to 4 logos/images shown large and centered. Each `name` resolves through the Unity `ContentCardAssets` asset (then `Resources/Media/`) — same source as `{Logo:}`, *not* the disk image folders — so use configured logo names from `MEDIA_LIBRARY.md`. Join multiple with `+` (≤4). A name that doesn't resolve is shown as plain text (its own letters), not an image.
 ```
 {BigMedia:Google,4}
@@ -707,7 +739,7 @@ Don't mix the modes in one beat — a duration-less line landing while a timed B
 ```
 Fields: `"left label","left text","right label","right text",duration|Start[,sign]` — exactly **4** quoted fields.
 - Each panel shows its **label** small (left in slate, right in the accent colour) above its **text** in big bold type (up to 4 lines) — so keep each text a short claim, not a paragraph.
-- **The sign — one optional keyword, last.** It takes **no** `,Left`/`,Right` (the card is centred), and only one sign per card. Pick the one the sentence under the card actually says:
+- **The sign — one optional keyword, last** (only a `,Cut` may follow it). It takes **no** `,Left`/`,Right` (the card is centred), and only one sign per card. Pick the one the sentence under the card actually says:
 
   | Keyword | Badge | Use it when |
   |---|---|---|
@@ -753,11 +785,13 @@ Fields: `"title","label=value;label=value;…","source",duration|Start[,Bars|,Li
 - **`Bars`** (the default) — 2 to 6 horizontal bars, linear from zero, growing one after another. **The first point is the story's subject** (accent colour); the rest are neutral.
 - **`Line`** — 3 to 12 points in script order, joined by one line that draws left to right. Every label sits under the axis; values are shown on the first and last point only. The axis starts at zero.
 - **`Share`** — 2 to 5 parts of a whole, all `%`. A ring fills clockwise from twelve o'clock; whatever is left to 100 % is an unlabelled neutral segment. Parts adding up to more than 100 % are not drawn as a ring.
-- **`,Cropped`** (Line only, last) lets the axis start just under the smallest value — and then the card prints **AXIS DOES NOT START AT ZERO** on screen. Without it the axis is never cropped. On `Bars` or `Share` it is ignored with a warning.
+- **`,Cropped`** (Line only, last — only a `,Cut` may follow it) lets the axis start just under the smallest value — and then the card prints **AXIS DOES NOT START AT ZERO** on screen. Without it the axis is never cropped. On `Bars` or `Share` it is ignored with a warning.
 - **If the data can't be charted** — a value that isn't a number, mixed kinds, too few or too many points — there is no chart: the points are listed as large text rows (label left, value right), with a warning. Write chartable data when you want the chart.
 - Full screen, at any position; it takes **no** `,Left`/`,Right`. Wiped by a `{Transition:…}`, cut by an extreme close-up. Give a timed one at least 3 s — the bars, line or ring take up to 2 s to draw.
 
 ### Overlays — a name label and a centre-screen phrase
+
+**On a cut — `,Cut` (last word).** `{Name:"…","…",4,Cut}` is in its corner on its word and gone on the frame it ends; on a Pop run's **first** phrase, `{Pop:"…",Cut}`, the softening and every phrase of the run land on cuts. See *"Cut a card or picture in and out"* above.
 
 **Name** ✅ — **who the picture shows.** A lower-third label over an image or clip: the name large, the role under it.
 ```
@@ -801,7 +835,7 @@ Fields: `"phrase"` — exactly **1** quoted field, no duration. **Always close t
 [genuine disbelief] No — actually bad.
 ```
 - **Side cards need a side position.** Set `{Position:Left,...}` or `{Position:Right,...}` *before* a `Headline`/`Excerpt`/`Quote`/`Stat`/`Compare`/`Document`/`Timeline`/`Map`/`Logo`/`BRoll` tag. While the character is `Center`, side cards are suppressed (they'd overlap the centered character).
-- **Pick the side (optional).** A side card sits on the **left** of the screen by default. Append `,Left` or `,Right` as the card's **last** value to choose which side it rests on and slides in from (e.g. `{Quote:"…","…","…",5,Right}`, `{Logo:Brave,4,Right}`) — `,Right` mirrors it to the right side. It's independent of where the character stands, so with the presenter on the `Left` you can drop a card on the `Right`. For `Headline`, it's an alternative to `,bigCenter`. **The `{Image:}` and `{Video:}` media tags take the same modifier** (e.g. `{Image:privacy_headline,4,Right}`, `{Video:hardDriveSpinning,Right}` — on `{Video:}` it goes on the *opening* tag, never on `{Video:End}`) and enter with the same eased slide.
+- **Pick the side (optional).** A side card sits on the **left** of the screen by default. Append `,Left` or `,Right` as the card's **last** value (only a `,Cut` may follow it) to choose which side it rests on and slides in from (e.g. `{Quote:"…","…","…",5,Right}`, `{Logo:Brave,4,Right}`) — `,Right` mirrors it to the right side. It's independent of where the character stands, so with the presenter on the `Left` you can drop a card on the `Right`. For `Headline`, it's an alternative to `,bigCenter`. **The `{Image:}` and `{Video:}` media tags take the same modifier** (e.g. `{Image:privacy_headline,4,Right}`, `{Video:hardDriveSpinning,Right}` — on `{Video:}` it goes on the *opening* tag, never on `{Video:End}`) and enter with the same eased slide.
 - **Fullscreen feature cards work anywhere.** `BigText`/`BigMedia`/`Versus` (and a `Headline` with `,bigCenter`) render in front of everything, so they appear in any position — including `Center`. Use them for the "front and center" moments.
 - **`BigImage` is the feature card that wants a side.** It isn't suppressed at `Center`, but it covers only the left 3/4 — set `{Position:Right}` so the presenter stands in the open right quarter beside the article instead of hidden behind it.
 - **Evidence first: give the frame to the evidence.** On a line that reports a fact and has a card, clip, image or graph to show, write `{Position:Off}` directly above that tag — it fills the frame while Mugs narrates. Bring him back (`{Position:Center}` or a side) for the lines that are *his*: the dry, deadpan, wry asides and the questions. For **one short line of his over a card that should stay up**, use `{Position:PeekLeft}`/`{Position:PeekRight}` instead and `{Position:Off}` after it. **If a line has nothing to show, he stays on** — an empty stage is worse than Mugs. Aim for him on screen for about 40 % of a video or less. *(MugsTech's writer prompt is stricter than the engine here: while he is off, peeking or leaning it writes only full-screen cards and full-frame `{Image:}`/`{Video:}` — a side card always has him at `Left` or `Right`. The wide side-card layout described in §4 stays available in the engine.)*
@@ -826,6 +860,8 @@ With the main menu's **Captions in gaps** on (the default), the script's own spo
 
 ### Video style — Classic or Hand-drawn (a main-menu choice, no tag)
 The whole video is made in one **Video style**, chosen in the app's main menu (*Video style*) or for one automated run with `--style classic|handdrawn`. **There is no tag and no keyword for it — write the script exactly the same way for both.** Everything else in this guide describes *Classic*. In *Hand-drawn* the same tags fire on the same words, but nothing moves: everything appears, changes place and leaves on a **cut**.
+
+**Hand-drawn is what a whole video of `,Cut` looks like — in the paint look.** The cut is also yours to write **tag by tag in Classic**: `,Cut` as the last word of one card, picture or overlay (§4 *"Cut a card or picture in and out"*), next to `{Position:…,Cut}`, `{Zoom:…,Cut}` and `{Emotion,Cut}`. In a Hand-drawn video the keyword is accepted and changes nothing.
 
 | You write | Classic | Hand-drawn |
 |---|---|---|
@@ -932,8 +968,9 @@ Notes on the example:
 - [ ] `Transition` / `Mood` (and their variants) spelled exactly and capitalized.
 - [ ] Each `{Transition:…}` is on the first line of its section, with that section's other tags grouped onto the same line.
 - [ ] Every content card is preceded by a `Left` or `Right` position — or by `{Position:Off}` / a peek, where it shows centred and wide. Never `Center`.
-- [ ] Any `,Left`/`,Right` entry-side modifier (side cards, `{Image:}`, `{Video:}`) is the **last** value in the tag (after the duration **or** `Start`, and after a Stat arrow, a Document stamp, a `,Scroll` or a `,Photo=`), spelled exactly (capitalized), not combined with `,bigCenter`, never on `Versus`, and never on an `End` tag.
+- [ ] Any `,Left`/`,Right` entry-side modifier (side cards, `{Image:}`, `{Video:}`) is the **last** value in the tag but for an optional `,Cut` (after the duration **or** `Start`, and after a Stat arrow, a Document stamp, a `,Scroll` or a `,Photo=`), spelled exactly (capitalized), not combined with `,bigCenter`, never on `Versus`, and never on an `End` tag.
 - [ ] **Every `Stat` arrow is deliberate** — `,Win` (green up) only on a real gain, `,Loss` (red down) only on a real drop, nothing (or `,NoArrow`) on a neutral number. The keyword sits right after the duration/`Start`, before any `,Left`/`,Right`, and appears on `Stat` tags only.
+- [ ] **Every `,Cut` on a card, `{Image:}`, `{Video:}`, `{Name:}` or `{Pop:}` is the tag's very last word** (after the side, the arrow, the stamp, the sign, `,Scroll`, `,Photo=`, `,Wide`), spelled `Cut`; `,Push` only directly before it, and only on an `{Image:}` or `{BigImage:}`. It goes on the opening tag of a held card or a run — never needed on an `End`.
 - [ ] No `T=` written by hand.
 - [ ] One tag per line — except the transition line and the tags that land on a word (§2 rule 2).
 - [ ] Each `## SECTION` that should be a YouTube chapter has a `{Timestamp:"..."}` on its first line, and the first section's is at the very top (so its chapter is `0:00`).

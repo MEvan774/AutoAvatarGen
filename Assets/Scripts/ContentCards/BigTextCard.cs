@@ -83,6 +83,9 @@ public class BigTextCard : ContentCard
     public float DimAlpha => dim != null ? dim.color.a : 0f;
     public BigTextTypography.DimEnvelope Dim => dimEnvelope;
 
+    // Its tag's ",Cut" arrives after BuildUI: the layer is made again with this card's fades.
+    protected override void OnCutChanged() => dimEnvelope = NewDimEnvelope();
+
     protected override void BuildUI()
     {
         dimEnvelope = NewDimEnvelope();
@@ -167,18 +170,22 @@ public class BigTextCard : ContentCard
 
     void Update() => Advance(Time.deltaTime);
 
+    // The layer over the scene, as the envelope has it at this clock.
+    private void ApplyDim()
+    {
+        if (dim == null) return;
+        Color c = dim.color;
+        c.a = dimEnvelope.AlphaAt(clock);
+        dim.color = c;
+    }
+
     /// <summary>One frame: the card clock, the line entrances and the dim.
     /// Public so the self-tests can step a card frame by frame in edit mode.</summary>
     public void Advance(float dt)
     {
         clock += dt;
         StepEntrance();
-        if (dim != null)
-        {
-            Color c = dim.color;
-            c.a = dimEnvelope.AlphaAt(clock);
-            dim.color = c;
-        }
+        ApplyDim();
     }
 
     // Punches and glides, from their start times. Each line's punch begins
@@ -448,6 +455,9 @@ public class BigTextCard : ContentCard
         canvasGroup.alpha = 1f;
         linesGroup.alpha = 1f;
         dimEnvelope.Open(clock);
+        // A card written ",Cut" is drawn on the frame it is made, before its
+        // first Update: its layer must be up on that frame too.
+        if (IsCut) ApplyDim();
 
         List<float> slots = FitAndLayout(log: false);
         float stagger = Anim(BigTextCfg.staggerDelay);   // (no card motion: one tag, one frame)

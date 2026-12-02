@@ -308,15 +308,15 @@ public class BigImageCard : ContentCard
                                  "its slot at that width — shown without scrolling.");
             }
             // The push-in never runs on a scrolling image, nor on the classic left-3/4 card.
-            pushesIn = !scrolls && IsFullWidth && MugsTech.Stage.StagePrefs.PushIn && VideoStyle.Active.MediaPushesIn;
+            pushesIn = !scrolls && IsFullWidth && MugsTech.Stage.StagePrefs.PushIn && PicturePushesIn;   // (not after a plain ,Cut)
         }
 
         float t = Mathf.Max(0f, motionClock);
         if (scrolls)
         {
-            // (A Video style without motion: the page goes down in page-down cuts.)
+            // (A Video style without motion, or a plain ,Cut: the page goes down in page-down cuts.)
             float progress = MugsTech.Stage.MediaMotionMath.ScrollProgress(t, motionDuration, visibleShare);
-            if (VideoStyle.Active.ScrollsInSteps)
+            if (PageScrollsInSteps)
                 progress = MugsTech.Stage.MediaMotionMath.PageDownProgress(progress,
                     MugsTech.Stage.MediaMotionMath.PageTravelFrames(visibleShare));
             image.uvRect = MugsTech.Stage.MediaMotionMath.ScrollUv(visibleShare, progress);

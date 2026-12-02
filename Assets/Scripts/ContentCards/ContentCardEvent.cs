@@ -164,6 +164,16 @@ public class ContentCardEvent
     public GraphKind graphKind;
     public bool graphCropped;
 
+    // ",Cut" as the tag's last word (MugsTech.Style.TagCut): this card is shown
+    // the way a Video style without card motion shows it — whole on the frame
+    // it opens, gone on the frame it ends — while everything around it does
+    // what it always did. A run's later items, marks and strikes follow the
+    // card they land on (its opening tag's cut); on an End it means nothing.
+    public bool cut;
+    // BigImage only: ",Push,Cut" — it cuts in, then keeps its push-in / smooth
+    // scroll instead of holding still.
+    public bool keepsMotion;
+
     // The voice time at which this held card's {Tag:End} is due, when the
     // controller could find it in the timeline (NaN otherwise). A wide Quote
     // spreads its type-on up to it.

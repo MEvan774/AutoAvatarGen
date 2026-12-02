@@ -2632,6 +2632,10 @@ public partial class MediaPresentationSystem : MonoBehaviour
             yield break;
         }
 
+        // A picture written ",Cut" that he stands in front of goes on this
+        // frame — and so does the dim under him.
+        if (mediaShownCut && handover && handoverMedia) HandoverUnderCutAway();
+
         // Undo any letterboxing, side mirroring (",Right"), full-frame layout,
         // push-in / scroll window and entry fade, drop the texture and hide —
         // so the next {Image:} gets the authored slot at full opacity.
@@ -3082,6 +3086,12 @@ public partial class MediaPresentationSystem : MonoBehaviour
     (string, List<MediaMarkerData>) ParseMediaMarkers(string script, float audioDuration)
     {
         List<MediaMarkerData> markerList = new List<MediaMarkerData>();
+
+        // ",Cut" / ",Push,Cut" as the tag's last word (MugsTech.Style.TagCut):
+        // taken off first, so the regex below sees the text it always saw.
+        MugsTech.Style.TagCut.Taken cuts = MugsTech.Style.TagCut.TakeMedia(script);
+        script = cuts.Script;
+
         string clean = script;
 
         // Groups: 1=Image|Video, 2=name, 3=T (optional), 4=D= duration (optional),
@@ -3151,23 +3161,30 @@ public partial class MediaPresentationSystem : MonoBehaviour
                 endsMedia = endsMedia,
                 holdsOpen = holdsOpen,
                 side = side,
-                scroll = scroll
+                scroll = scroll,
+                cut = cuts.IsCut(match.Index) && !endsMedia,
+                keepsMotion = cuts.KeepsMotion(match.Index) && !endsMedia
             });
+            if (cuts.IsCut(match.Index) && endsMedia)
+                Debug.Log($"[Media] {{{match.Groups[1].Value}:End,Cut}}: an End needs no \",Cut\" — media always leaves on a cut.");
 
             if (endsMedia)
                 Debug.Log($"Media marker {{{match.Groups[1].Value}:End}} will end the active media at {markerTime:F2}s");
             else if (holdsOpen)
                 Debug.Log($"Media marker '{mediaName}' ({type}) will trigger at {markerTime:F2}s and hold until its End tag" +
-                          (side.HasValue ? $" on the {(side == EntryDirection.FromRight ? "Right" : "Left")}" : ""));
+                          (side.HasValue ? $" on the {(side == EntryDirection.FromRight ? "Right" : "Left")}" : "") + CutNote(markerList[markerList.Count - 1]));
             else
                 Debug.Log($"Media marker '{mediaName}' ({type}) will trigger at {markerTime:F2}s for {duration}s" +
-                          (side.HasValue ? $" on the {(side == EntryDirection.FromRight ? "Right" : "Left")}" : ""));
+                          (side.HasValue ? $" on the {(side == EntryDirection.FromRight ? "Right" : "Left")}" : "") + CutNote(markerList[markerList.Count - 1]));
 
             clean = clean.Replace(match.Value, "");
         }
 
         return (clean, markerList);
     }
+
+    static string CutNote(MediaMarkerData m) =>
+        !m.cut ? "" : m.keepsMotion ? " (,Push,Cut: cuts in, keeps its own motion)" : " (,Cut: cuts in and out)";
 
     // -----------------------------------------------------------------------
     // Transition + Mood Tracking
@@ -3846,6 +3863,13 @@ public class MediaMarkerData
     // {Image:name,…,Scroll} — a tall page fitted to the slot's width and panned
     // from its top to its bottom (see MugsTech.Stage.MediaMotionMath).
     public bool scroll;
+
+    // ",Cut" as the tag's last word (MugsTech.Style.TagCut): there on its
+    // frame, no slide or fade, and holding still (no push-in; a scroll goes
+    // down in page-down jumps) — as a Video style without motion shows it.
+    public bool cut;
+    // ",Push,Cut": it cuts in, then keeps Classic's own motion (push-in, smooth scroll).
+    public bool keepsMotion;
 }
 
 /// <summary>

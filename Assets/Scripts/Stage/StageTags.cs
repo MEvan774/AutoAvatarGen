@@ -28,6 +28,7 @@ namespace MugsTech.Stage
             public string Name, Role;
             public float Duration;      // 0 = held (Start … End)
             public bool Ends;           // {Name:End}
+            public bool Cut;            // ",Cut" last (MugsTech.Style.TagCut): it is in its corner on its frame, and gone on the frame it ends
         }
 
         public sealed class PopMarker
@@ -36,6 +37,7 @@ namespace MugsTech.Stage
             public string Phrase;
             public int Words;
             public bool Ends;           // {Pop:End}
+            public bool Cut;            // ",Cut" last: on the run's FIRST phrase, the whole run shows on cuts (softening and phrases)
         }
 
         public sealed class Parsed<T>
@@ -65,6 +67,11 @@ namespace MugsTech.Stage
             var result = new Parsed<NameMarker> { Script = script ?? "" };
             if (!HasNames(script)) return result;
 
+            // ",Cut" last: taken off first, so the patterns below see what they always saw.
+            MugsTech.Style.TagCut.Taken cuts = MugsTech.Style.TagCut.TakeNames(script);
+            script = cuts.Script;
+            result.Warnings.AddRange(cuts.Warnings);
+
             int total = Math.Max(1, NameAny.Replace(script, "").Length);
             foreach (Match any in NameAny.Matches(script))
             {
@@ -74,7 +81,7 @@ namespace MugsTech.Stage
                 Match end = NameEnd.Match(tag);
                 if (end.Success && end.Length == tag.Length)
                 {
-                    result.Markers.Add(new NameMarker { Time = TimeOf(end.Groups[1], fallback), Ends = true });
+                    result.Markers.Add(new NameMarker { Time = TimeOf(end.Groups[1], fallback), Ends = true, Cut = cuts.IsCut(any.Index) });
                     continue;
                 }
 
@@ -87,6 +94,7 @@ namespace MugsTech.Stage
                         Name = m.Groups[1].Value,
                         Role = m.Groups[2].Value,
                         Duration = m.Groups[4].Value == "Start" ? 0f : ParseFloat(m.Groups[4].Value),
+                        Cut = cuts.IsCut(any.Index),
                     });
                     continue;
                 }
@@ -104,6 +112,10 @@ namespace MugsTech.Stage
             var result = new Parsed<PopMarker> { Script = script ?? "" };
             if (!HasPops(script)) return result;
 
+            MugsTech.Style.TagCut.Taken cuts = MugsTech.Style.TagCut.TakePops(script);
+            script = cuts.Script;
+            result.Warnings.AddRange(cuts.Warnings);
+
             int total = Math.Max(1, PopAny.Replace(script, "").Length);
             foreach (Match any in PopAny.Matches(script))
             {
@@ -113,7 +125,7 @@ namespace MugsTech.Stage
                 Match end = PopEnd.Match(tag);
                 if (end.Success && end.Length == tag.Length)
                 {
-                    result.Markers.Add(new PopMarker { Time = TimeOf(end.Groups[1], fallback), Ends = true });
+                    result.Markers.Add(new PopMarker { Time = TimeOf(end.Groups[1], fallback), Ends = true, Cut = cuts.IsCut(any.Index) });
                     continue;
                 }
 
@@ -122,7 +134,7 @@ namespace MugsTech.Stage
                 {
                     string phrase = m.Groups[1].Value.Trim();
                     int words = WordCount(phrase);
-                    var marker = new PopMarker { Time = TimeOf(m.Groups[2], fallback), Phrase = phrase, Words = words };
+                    var marker = new PopMarker { Time = TimeOf(m.Groups[2], fallback), Phrase = phrase, Words = words, Cut = cuts.IsCut(any.Index) };
                     result.Markers.Add(marker);
                     if (words > PopMaxWords)
                         result.Warnings.Add($"Pop \"{phrase}\" at {marker.Time.ToString("F2", CultureInfo.InvariantCulture)}s is {words} words — " +

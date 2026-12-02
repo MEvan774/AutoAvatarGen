@@ -147,7 +147,8 @@ public abstract class ContentCard : MonoBehaviour
             startMax = new Vector2(startMax.x / zs.x, startMax.y / zs.y);
         }
 
-        if (seconds <= 0f || !Application.isPlaying)
+        // (A card written with ",Cut" never travels: it is simply in its new slot.)
+        if (seconds <= 0f || cutHere || !Application.isPlaying)
         {
             rectTransform.offsetMin = Vector2.zero;
             rectTransform.offsetMax = Vector2.zero;
@@ -193,34 +194,74 @@ public abstract class ContentCard : MonoBehaviour
     // ---- The take's Video style (MugsTech.Style.VideoStyle) ------------------
     // Classic: cards slide, fade and play their own entrances, as they always
     // have. A style without card motion: everything a tag shows is there on
-    // its frame, whole, and gone on the frame it ends. The three questions
-    // below are the only way a card learns which — every duration it reads
-    // from the animator already comes through Anim.
+    // its frame, whole, and gone on the frame it ends. The questions below
+    // are the only way a card learns which — every duration it reads from
+    // the animator already comes through Anim.
+    //
+    // A tag written with ",Cut" (MugsTech.Style.TagCut) gives THIS card that
+    // same answer in any style: the controller says so (SetCut) before the
+    // card is initialised, and the card then takes the very paths a style
+    // without card motion takes. Every other card is asked the style alone.
 
-    /// <summary>True when this take's cards animate.</summary>
-    protected static bool Animated => VideoStyle.Active.CardsAnimate;
+    // ",Cut" on this card's opening tag (and ",Push,Cut" on a BigImage).
+    private bool cutHere;
+    private bool keepsMotionHere;
 
-    /// <summary>How long one of the card's animations takes in this take: its own length, or nothing.</summary>
-    protected static float Anim(float seconds) => VideoStyle.Active.CardsAnimate ? seconds : 0f;
+    /// <summary>True when this card was written with ",Cut": whole on its frame, gone on the frame it ends.</summary>
+    public bool IsCut => cutHere;
 
     /// <summary>
-    /// The age of one of the card's own animations as this take plays it: in a
-    /// style without card motion, an animation that has started is already
-    /// over (so it shows its end state on its first frame). Not started yet
-    /// (a negative age) stays not started.
+    /// The tag's ",Cut" — set by ContentZoneController once the card is built
+    /// and before Initialize. <paramref name="keepsMotion"/> is ",Push,Cut"
+    /// (a BigImage keeps its push-in / smooth scroll after the cut).
     /// </summary>
-    protected static float Settled(float age) => Animated || age < 0f ? age : SettledAge;
+    public void SetCut(bool cut, bool keepsMotion = false)
+    {
+        keepsMotionHere = cut && keepsMotion;
+        if (cut == cutHere) return;
+        cutHere = cut;
+        OnCutChanged();
+    }
+
+    /// <summary>
+    /// The card's cut changed after BuildUI — for what BuildUI already made
+    /// from the style's answers (the four dimmed cards' layer). Before Show.
+    /// </summary>
+    protected virtual void OnCutChanged() { }
+
+    /// <summary>True when this card animates: the take's cards do, and its tag has no ",Cut".</summary>
+    protected bool Animated => !cutHere && VideoStyle.Active.CardsAnimate;
+
+    /// <summary>How long one of the card's animations takes: its own length, or nothing.</summary>
+    protected float Anim(float seconds) => Animated ? seconds : 0f;
+
+    /// <summary>
+    /// The age of one of the card's own animations as this card plays it: on
+    /// a cut, an animation that has started is already over (so it shows its
+    /// end state on its first frame). Not started yet (a negative age) stays
+    /// not started.
+    /// </summary>
+    protected float Settled(float age) => Animated || age < 0f ? age : SettledAge;
+
+    /// <summary>True when the sounds of this card's own motion play (a Stat's count clicks): never on a cut.</summary>
+    protected bool PlaysMotionSounds => Animated && VideoStyle.Active.PlaysMotionSounds;
+
+    /// <summary>A still picture on this card may push in (its main-menu switch still decides): not after a plain ",Cut".</summary>
+    protected bool PicturePushesIn => TagCut.PicturePushesIn(cutHere, keepsMotionHere, VideoStyle.Active);
+
+    /// <summary>A page on this card goes down in page-down jumps instead of a smooth scroll: in a style that does, and after a plain ",Cut".</summary>
+    protected bool PageScrollsInSteps => TagCut.PageScrollsInSteps(cutHere, keepsMotionHere, VideoStyle.Active);
 
     /// <summary>An age at which every entrance is certainly over (finite, so sums and differences stay numbers).</summary>
     protected const float SettledAge = 1e6f;
 
     /// <summary>
     /// The layer a full-screen card lays over the scene (BigText, Versus, the
-    /// wide Timeline, Graph) with this take's fade lengths: Classic's dim
-    /// fading in and out, or — in a style without fades — there on the frame
-    /// the card shows and gone on the frame it ends.
+    /// wide Timeline, Graph) with this card's fade lengths: Classic's dim
+    /// fading in and out, or — in a style without fades, or on a ",Cut" —
+    /// there on the frame the card shows and gone on the frame it ends.
     /// </summary>
-    protected static BigTextTypography.DimEnvelope NewDimEnvelope() =>
+    protected BigTextTypography.DimEnvelope NewDimEnvelope() =>
         new BigTextTypography.DimEnvelope(
             CardLook.LayerAlpha(BigTextTypography.DimAlpha(QualitySettings.activeColorSpace == ColorSpace.Linear)),
             Anim(BigTextTypography.DimFadeInSeconds), Anim(BigTextTypography.DimFadeOutSeconds));
@@ -433,11 +474,12 @@ public abstract class ContentCard : MonoBehaviour
     }
 
     /// <summary>
-    /// In a Video style without card motion the card is gone on this frame:
-    /// hidden, and OnHideComplete called before this returns (the controller
-    /// destroys the card and opens the next one from it, on the same frame).
-    /// A Hide override calls this first and returns when it says true; in
-    /// Classic it does nothing and says false.
+    /// In a Video style without card motion — or for a card written with
+    /// ",Cut" — the card is gone on this frame: hidden, and OnHideComplete
+    /// called before this returns (the controller destroys the card and opens
+    /// the next one from it, on the same frame). A Hide override calls this
+    /// first and returns when it says true; for an eased card it does nothing
+    /// and says false.
     /// </summary>
     protected bool HideOnCut()
     {

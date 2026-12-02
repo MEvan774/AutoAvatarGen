@@ -66,6 +66,14 @@ namespace MugsTech.Tts
         // tags — those are tried as later alternatives.)
         private const string EmotionTag = @"\{[A-Za-z]\w*(?:,(?:" + StyleAlt + @"))?\}";
 
+        // ",Cut" as a card / overlay tag's LAST word (MugsTech.Style.TagCut): the
+        // tag is shown on a cut. ",Push,Cut" on a BigImage (and {Image:} /
+        // {Video:}, whose pattern takes any words): it cuts in and keeps its
+        // own motion. Optional at the very end of each pattern below, so a tag
+        // without them matches exactly as before. Lockstep with _CUT / _PICTURE_CUT.
+        private const string CutWord = @"(?:,\s*Cut)?";
+        private const string PictureCutWords = @"(?:(?:,\s*Push)?,\s*Cut)?";
+
         // Every tag shape the pipeline knows. AllMarkers adds the catch-all on
         // top; KnownMarker is the same list without it, so a tag that only the
         // catch-all stripped can be reported as unrecognised.
@@ -92,50 +100,50 @@ namespace MugsTech.Tts
             // the held pair form ({Quote:...,Start}…{Quote:End}), mirroring
             // {Black:Start}…{Black:End}. The bare {Tag:End} closing edge is its
             // own alternative below the BRoll line.
-            @"|\{Headline:""[^""]*"",""[^""]*"",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:bigCenter|Left|Right))?\}" +
-            @"|\{Excerpt:""[^""]*"",""[^""]*"",""[^""]*"",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?\}" +
+            @"|\{Headline:""[^""]*"",""[^""]*"",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:bigCenter|Left|Right))?" + CutWord + @"\}" +
+            @"|\{Excerpt:""[^""]*"",""[^""]*"",""[^""]*"",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?" + CutWord + @"\}" +
             // Quote also takes ",Photo=image_name" (a round portrait) before its side.
-            @"|\{Quote:""[^""]*"",""[^""]*"",""[^""]*"",(?:\d+(?:\.\d+)?|Start)(?:,\s*Photo=[^,}]+)?(?:,\s*(?:Left|Right))?\}" +
+            @"|\{Quote:""[^""]*"",""[^""]*"",""[^""]*"",(?:\d+(?:\.\d+)?|Start)(?:,\s*Photo=[^,}]+)?(?:,\s*(?:Left|Right))?" + CutWord + @"\}" +
             // Stat also takes an arrow keyword (",Win"/",Loss"/",NoArrow")
             // beside its side, in either order — up to two modifiers.
-            @"|\{Stat:""[^""]*"",""[^""]*"",""[^""]*"",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Win|Loss|NoArrow|Left|Right)){0,2}\}" +
-            @"|\{Logo:[^,}]+,(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?\}" +
-            @"|\{BRoll:[^,}]+,(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?\}" +
+            @"|\{Stat:""[^""]*"",""[^""]*"",""[^""]*"",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Win|Loss|NoArrow|Left|Right)){0,2}" + CutWord + @"\}" +
+            @"|\{Logo:[^,}]+,(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?" + CutWord + @"\}" +
+            @"|\{BRoll:[^,}]+,(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?" + CutWord + @"\}" +
             // {Compare:"value A","label A","value B","label B","source",duration|Start[,Left|,Right]}
-            @"|\{Compare:""[^""]*"",""[^""]*"",""[^""]*"",""[^""]*"",""[^""]*"",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?\}" +
+            @"|\{Compare:""[^""]*"",""[^""]*"",""[^""]*"",""[^""]*"",""[^""]*"",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?" + CutWord + @"\}" +
             // {Versus:"left label","left text","right label","right text",duration|Start[,Vs]}
-            @"|\{Versus:""[^""]*"",""[^""]*"",""[^""]*"",""[^""]*"",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Vs|Equals|Greater|Less|Plus|Or|Arrow|Approx|Times))?\}" +
+            @"|\{Versus:""[^""]*"",""[^""]*"",""[^""]*"",""[^""]*"",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Vs|Equals|Greater|Less|Plus|Or|Arrow|Approx|Times))?" + CutWord + @"\}" +
             // {Document:"passage","phrase","source",duration|Start[,Allegation|,Filing|,Ruling|,Report][,Left|,Right]}
-            @"|\{Document:""[^""]*"",""[^""]*"",""[^""]*"",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Allegation|Filing|Ruling|Report))?(?:,\s*(?:Left|Right))?\}" +
+            @"|\{Document:""[^""]*"",""[^""]*"",""[^""]*"",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Allegation|Filing|Ruling|Report))?(?:,\s*(?:Left|Right))?" + CutWord + @"\}" +
             // {Timeline:"date","event"[,Left|,Right]} — one node, no duration
             // (",Wide" in the first node's side slot opens the full-screen horizontal
             // timeline; {Timeline:Span,"text"} is its closing bracket and label.)
-            @"|\{Timeline:""[^""]*"",""[^""]*""(?:,\s*(?:Left|Right|Wide))?\}" +
-            @"|\{Timeline:Span,""[^""]*""\}" +
+            @"|\{Timeline:""[^""]*"",""[^""]*""(?:,\s*(?:Left|Right|Wide))?" + CutWord + @"\}" +
+            @"|\{Timeline:Span,""[^""]*""" + CutWord + @"\}" +
             // {Map:"region","countries","caption","source",duration|Start[,Left|,Right]}
-            @"|\{Map:""[^""]*"",""[^""]*"",""[^""]*"",""[^""]*"",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?\}" +
-            @"|\{(?:Headline|Excerpt|Quote|Stat|Logo|BRoll|Compare|Versus|Document|Timeline|Map|Name|Graph|Clipping|Pop):End\}" +
+            @"|\{Map:""[^""]*"",""[^""]*"",""[^""]*"",""[^""]*"",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?" + CutWord + @"\}" +
+            @"|\{(?:Headline|Excerpt|Quote|Stat|Logo|BRoll|Compare|Versus|Document|Timeline|Map|Name|Graph|Clipping|Pop):End" + CutWord + @"\}" +
             // {Name:"name","role",duration|Start} — a name label over a full-frame photo or clip
-            @"|\{Name:""[^""]*"",""[^""]*"",(?:\d+(?:\.\d+)?|Start)\}" +
+            @"|\{Name:""[^""]*"",""[^""]*"",(?:\d+(?:\.\d+)?|Start)" + CutWord + @"\}" +
             // {Graph:"title","label=value;…","source",duration|Start[,Bars|,Line|,Share][,Cropped]}
-            @"|\{Graph:""[^""]*"",""[^""]*"",""[^""]*"",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Bars|Line|Share))?(?:,\s*Cropped)?\}" +
+            @"|\{Graph:""[^""]*"",""[^""]*"",""[^""]*"",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Bars|Line|Share))?(?:,\s*Cropped)?" + CutWord + @"\}" +
             // {Clipping:"headline","phrase","source"} — one sheet of a press-clipping run (no duration)
-            @"|\{Clipping:""[^""]*"",""[^""]*"",""[^""]*""\}" +
+            @"|\{Clipping:""[^""]*"",""[^""]*"",""[^""]*""" + CutWord + @"\}" +
             // {Mark:"phrase"} — the highlighter of the open text card moves on (no duration, no End)
-            @"|\{Mark:""[^""]*""\}" +
+            @"|\{Mark:""[^""]*""" + CutWord + @"\}" +
             // {Pop:"phrase"} — one spoken phrase at a time, centre screen (closed by {Pop:End})
-            @"|\{Pop:""[^""]*""\}" +
+            @"|\{Pop:""[^""]*""" + CutWord + @"\}" +
             // BigMedia's duration is OPTIONAL — duration-less is the line-by-line
             // logo run ({BigMedia:name}…{BigMedia:End}), and {BigMedia:Strike,name}
             // crosses out a logo already in it. ({BigMedia:Strike,4} is still a
             // timed logo called "Strike": the first alternative takes it.)
-            @"|\{BigMedia:[^,}]+(?:,\d+(?:\.\d+)?)?\}" +
-            @"|\{BigMedia:Strike,[^,}]+\}" +
+            @"|\{BigMedia:[^,}]+(?:,\d+(?:\.\d+)?)?" + CutWord + @"\}" +
+            @"|\{BigMedia:Strike,[^,}]+" + CutWord + @"\}" +
             // BigText duration is OPTIONAL — duration-less is the persistent
             // line-by-line flow ({BigText:LINE}…{BigText:End}); kept in
             // lockstep with elevenlabs_tts_processor.py.
-            @"|\{BigText:[^,}]+(?:,\d+(?:\.\d+)?)?\}" +
-            @"|\{BigImage:[^,}]+,\d+(?:\.\d+)?(?:,\s*Scroll)?\}" +
+            @"|\{BigText:[^,}]+(?:,\d+(?:\.\d+)?)?" + CutWord + @"\}" +
+            @"|\{BigImage:[^,}]+,\d+(?:\.\d+)?(?:,\s*Scroll)?" + PictureCutWords + @"\}" +
             // [stage directions] — match anything up to the closing bracket so
             // directions containing commas/punctuation (e.g. "[slowing down,
             // serious]") are stripped too. The OLD pattern \[[\w\s]+\] only
@@ -467,6 +475,18 @@ namespace MugsTech.Tts
             }
 
             string innerCurly = marker.Substring(1, marker.Length - 2);
+
+            // ",Cut" (or ",Push,Cut") as the last word of a card, picture or
+            // overlay tag: stamp the tag as it is without them, then put them
+            // back last — {Stat:"…","…","…",5,Right,Cut} →
+            // {Stat:"…","…","…",T=1.234,D=5,Right,Cut}. A tag without them
+            // never gets here. (Emotions, {Position:} and {Zoom:} carry their
+            // own ",Cut" in their own grammar and are stamped below as ever.)
+            if (MugsTech.Style.TagCut.SplitTail(innerCurly, out string bare, out string cutWords))
+            {
+                string stampedBare = StampMarker("{" + bare + "}", t);
+                return stampedBare.Substring(0, stampedBare.Length - 1) + cutWords + "}";
+            }
 
             // {Timestamp:"Label"} — pure timeline/chapter marker; never voiced or
             // shown. Just append the timestamp so the runtime logs it on the audio

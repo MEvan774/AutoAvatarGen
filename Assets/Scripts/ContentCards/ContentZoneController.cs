@@ -663,8 +663,8 @@ public class ContentZoneController : MonoBehaviour
         // Not cards: a {Mark:…} moves the open text card's highlighter, a
         // {BigMedia:Strike,…} crosses out a logo of the open run. Neither is
         // ever queued, and neither shows anything of its own.
-        if (evt.isMark) { ApplyMark(evt); return; }
-        if (evt.strikesLogo) { StrikeLogo(evt); return; }
+        if (evt.isMark) { NoteCutOnItem(evt); ApplyMark(evt); return; }
+        if (evt.strikesLogo) { NoteCutOnItem(evt); StrikeLogo(evt); return; }
 
         RectTransform zone = GetZoneForCard(evt);
         if (zone == null)
@@ -681,6 +681,8 @@ public class ContentZoneController : MonoBehaviour
         // up later with nothing left to ever close it.
         if (evt.dismissesCard)
         {
+            if (evt.cut)
+                Debug.Log($"[Card] {{{RunTagName(evt.cardType)}:End,Cut}}: an End needs no \",Cut\" — the card leaves the way its opening tag says.");
             if (evt.cardType == ContentCardType.Timeline && timelineCleared)
             {
                 timelineCleared = false;
@@ -722,6 +724,7 @@ public class ContentZoneController : MonoBehaviour
         if (evt.cardType == ContentCardType.BigText && evt.duration <= 0f &&
             activeCard is BigTextCard stack)
         {
+            NoteCutOnItem(evt);
             if (stack.AppendLines(evt.primaryText))
                 TagSfxPlayer.Instance.Play(ContentCardType.BigText);
             return;
@@ -731,16 +734,20 @@ public class ContentZoneController : MonoBehaviour
         // timeline was cleared, folded into one still waiting in the queue
         // (it catches up when it shows) — or it opens a new timeline below.
         if (evt.cardType == ContentCardType.Timeline && RouteTimelineNode(evt))
+        {
+            NoteCutOnItem(evt);
             return;
+        }
 
         // The other line-by-line runs work the same way: a wide Timeline's
         // nodes and Span, a Clipping pile's sheets, a logo run's logos.
-        if (evt.cardType == ContentCardType.TimelineWide && RouteWideTimeline(evt))
+        if ((evt.cardType == ContentCardType.TimelineWide && RouteWideTimeline(evt)) ||
+            (evt.cardType == ContentCardType.Clipping && RouteClipping(evt)) ||
+            (evt.cardType == ContentCardType.BigMedia && evt.duration <= 0f && RouteLogo(evt)))
+        {
+            NoteCutOnItem(evt);
             return;
-        if (evt.cardType == ContentCardType.Clipping && RouteClipping(evt))
-            return;
-        if (evt.cardType == ContentCardType.BigMedia && evt.duration <= 0f && RouteLogo(evt))
-            return;
+        }
 
         // If a card is already on screen (or others are waiting), queue this one
         // so co-timed / overlapping cards play back-to-back instead of cutting
@@ -1355,6 +1362,7 @@ public class ContentZoneController : MonoBehaviour
 
             bool hideComplete = false;
             activeCard.OnHideComplete = () => hideComplete = true;
+            NoteCutLeaving("the next card");
             activeCard.Hide(fast: true);
 
             while (!hideComplete)
@@ -1416,6 +1424,9 @@ public class ContentZoneController : MonoBehaviour
         activeCardType = evt.cardType;
         activeCardEvent = evt;
         activeCard.EnsureBuilt();
+        // ",Cut" on its tag: this card takes the paths a style without card
+        // motion takes — told before Initialize, which already reads them.
+        activeCard.SetCut(evt.cut, evt.keepsMotion);
         activeCard.SetStageLayout(stageWide && zone == contentZoneWide, FrameHeight());
 
         // A BigText stack is sized once, from its longest line — including the
@@ -1493,6 +1504,9 @@ public class ContentZoneController : MonoBehaviour
 
         activeCard.Show();
         LogCardShown(evt);
+        if (evt.cut)
+            Debug.Log($"[Card] t={(voiceAudio != null ? voiceAudio.time : evt.triggerTime):F2}s {CutName(evt.cardType)} cut in (,Cut" +
+                      (evt.keepsMotion ? ", keeps its own motion" : "") + ")");
 
         // Per-tag sound effect — fires as the card actually appears. Queued or
         // centered-suppressed cards never reach here, so there are no phantom
@@ -1547,6 +1561,31 @@ public class ContentZoneController : MonoBehaviour
     // render report reads from Player.log. The older cards keep their own lines.
     static readonly HashSet<ContentCardType> s_LoggedShown = new HashSet<ContentCardType>
         { ContentCardType.Compare, ContentCardType.Versus, ContentCardType.Document, ContentCardType.Timeline, ContentCardType.Map };
+
+    // ---- ",Cut" (MugsTech.Style.TagCut) ------------------------------------------
+
+    private static string CutName(ContentCardType type) =>
+        type == ContentCardType.BigCenter ? "Headline (bigCenter)" : RunTagName(type);
+
+    // The card on screen was written with ",Cut": it goes on this frame —
+    // and, when Mugs stands in front of it, so does the dim under him.
+    private void NoteCutLeaving(string by)
+    {
+        if (activeCard == null || !activeCard.IsCut || activeCard.IsHiding) return;
+        Debug.Log($"[Card] t={(voiceAudio != null ? voiceAudio.time : 0f):F2}s {CutName(activeCardType)} cut out (,Cut) — {by}");
+        if (handoverCard != null && activeCard == handoverCard && mediaPresentationSystem != null)
+            mediaPresentationSystem.HandoverUnderCutAway();
+    }
+
+    // A later item of a run, a mark or a strike written with its own ",Cut":
+    // it lands the way the card it lands on was opened. Said only when that
+    // card eases (on a cut card the word is simply redundant).
+    private void NoteCutOnItem(ContentCardEvent evt)
+    {
+        if (!evt.cut || activeCard == null || activeCard.IsCut) return;
+        Debug.Log($"[Card] {{{RunTagName(evt.cardType)}:…,Cut}} at {evt.triggerTime:F2}s lands on a card that was not opened with " +
+                  "\",Cut\" — it follows that card (a run takes its cut from its opening tag).");
+    }
 
     private void LogCardShown(ContentCardEvent evt)
     {
@@ -1646,6 +1685,7 @@ public class ContentZoneController : MonoBehaviour
             ShowNextQueued();
         };
 
+        NoteCutLeaving("its End or its time");
         activeCard.Hide(fast: false);
     }
 
@@ -1775,6 +1815,7 @@ public class ContentZoneController : MonoBehaviour
             ShowNextQueued();
         };
 
+        NoteCutLeaving("Center");
         activeCard.Hide(fast: true);
     }
 

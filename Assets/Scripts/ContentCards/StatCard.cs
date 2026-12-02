@@ -288,7 +288,7 @@ public class StatCard : ContentCard
                 value =>
                 {
                     numberText.text = prefix + FormatNumber(value) + suffix;
-                    if (clicker.Step(numberText.text, Time.time) && MugsTech.Style.VideoStyle.Active.PlaysMotionSounds)
+                    if (clicker.Step(numberText.text, Time.time) && PlaysMotionSounds)
                         MugsTech.Sound.SoundLayer.Fire(MugsTech.Sound.SfxKind.CountClick);
                 },
                 numericValue,
@@ -296,7 +296,7 @@ public class StatCard : ContentCard
             ).SetEase(Ease.OutQuad).SetTarget(numberText) // so KillAllTweens finds it
              .OnComplete(() =>
              {
-                 if (clicker.Finish(numberText.text, Time.time) && MugsTech.Style.VideoStyle.Active.PlaysMotionSounds)
+                 if (clicker.Finish(numberText.text, Time.time) && PlaysMotionSounds)
                      MugsTech.Sound.SoundLayer.Fire(MugsTech.Sound.SfxKind.CountClick);
              });
         }

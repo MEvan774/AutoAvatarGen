@@ -230,7 +230,7 @@ namespace MugsTech.Stage
             {
                 dimClock += dt;
                 // (A Video style without fades: the softening is there, or gone, on this frame.)
-                float seconds = MugsTech.Style.VideoStyle.Active.Motion(dimTo > dimFrom ? PopMath.SoftenSeconds : PopMath.ClearSeconds);
+                float seconds = RunMotion(dimTo > dimFrom ? PopMath.SoftenSeconds : PopMath.ClearSeconds);
                 float x = seconds <= 0f ? 1f : Mathf.Clamp01(dimClock / seconds);
                 x = x * x * (3f - 2f * x);
                 dimAlpha = Mathf.Lerp(dimFrom, dimTo, x);
@@ -244,7 +244,7 @@ namespace MugsTech.Stage
                 if (!float.IsPositiveInfinity(fadeClock))
                 {
                     fadeClock += dt;
-                    float fade = MugsTech.Style.VideoStyle.Active.Motion(PopMath.PhraseFadeSeconds);
+                    float fade = RunMotion(PopMath.PhraseFadeSeconds);
                     barGroup.alpha = fade <= 0f ? 0f : 1f - Mathf.Clamp01(fadeClock / fade);
                     if (fadeClock >= fade)
                     {
@@ -255,7 +255,7 @@ namespace MugsTech.Stage
                 else if (!float.IsPositiveInfinity(phraseClock))
                 {
                     phraseClock += dt;
-                    float s = MugsTech.Style.VideoStyle.Active.CardsAnimate ? PopMath.PopScaleAt(phraseClock) : 1f;
+                    float s = RunMotion(1f) > 0f ? PopMath.PopScaleAt(phraseClock) : 1f;
                     bar.localScale = new Vector3(s, s, 1f);
                 }
             }
@@ -278,6 +278,13 @@ namespace MugsTech.Stage
             dimClock = 0f;
         }
 
+        // ",Cut" on the run's FIRST phrase: the whole run — its softening, each
+        // phrase, the clearing after {Pop:End} — shows on cuts (a ",Cut" on a
+        // later phrase follows the run's opener, like any run).
+        bool runCut;
+
+        float RunMotion(float seconds) => runCut ? 0f : MugsTech.Style.VideoStyle.Active.Motion(seconds);
+
         void Fire(StageTags.PopMarker m, float t)
         {
             if (m.Ends)
@@ -297,7 +304,9 @@ namespace MugsTech.Stage
                 Debug.LogWarning($"[Card] t={t:F2}s Pop \"{m.Phrase}\" came due on a {{Zoom:ExtremeIn}} close-up — blocked.");
                 return;
             }
-            if (!running) runMarkerTime = m.Time;
+            if (!running) { runMarkerTime = m.Time; runCut = m.Cut; }
+            else if (m.Cut && !runCut)
+                Debug.Log($"[Card] Pop \"{m.Phrase}\",Cut lands in a run that was not opened with \",Cut\" — it follows the run.");
             Show(m.Phrase, t);
         }
 

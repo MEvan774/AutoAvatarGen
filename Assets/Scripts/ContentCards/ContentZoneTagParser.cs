@@ -199,6 +199,25 @@ public static class ContentZoneTagParser
     /// </summary>
     public static (string, List<ContentCardEvent>) ParseContentTags(string script, float audioDuration)
     {
+        // ",Cut" (or ",Push,Cut") as a card tag's last word: taken off here,
+        // remembered by where the tag starts, so every regex below sees the
+        // text it always saw (MugsTech.Style.TagCut). No ",Cut", no change.
+        TagCut.Taken taken = TagCut.TakeCards(script);
+        foreach (string w in taken.Warnings) Debug.LogWarning("[Card] " + w);
+        script = taken.Script;
+        cutTags = taken.CutAt.Count > 0 ? taken : null;
+        try { return ParseTakenContentTags(script, audioDuration); }
+        finally { cutTags = null; }
+    }
+
+    // The tags of the script being parsed that carried ",Cut" (null: none).
+    // Set for the length of one ParseContentTags call (main thread only).
+    private static TagCut.Taken cutTags;
+
+    private static bool CutAt(Match match) => cutTags != null && cutTags.IsCut(match.Index);
+
+    private static (string, List<ContentCardEvent>) ParseTakenContentTags(string script, float audioDuration)
+    {
         List<ContentCardEvent> events = new List<ContentCardEvent>();
 
         // Compute total clean character count with ALL card tags removed
@@ -306,6 +325,7 @@ public static class ContentZoneTagParser
             ContentCardType type = isBigCenter ? ContentCardType.BigCenter : ContentCardType.Headline;
             events.Add(new ContentCardEvent
             {
+                cut = CutAt(match),
                 triggerTime = time,
                 cardType = type,
                 primaryText = match.Groups[1].Value,
@@ -325,6 +345,7 @@ public static class ContentZoneTagParser
             float time = ResolveTriggerTime(script, match.Index, match.Groups[4], audioDuration, totalCleanChars);
             events.Add(new ContentCardEvent
             {
+                cut = CutAt(match),
                 triggerTime = time,
                 cardType = ContentCardType.Excerpt,
                 primaryText = match.Groups[1].Value,
@@ -344,6 +365,7 @@ public static class ContentZoneTagParser
             float time = ResolveTriggerTime(script, match.Index, match.Groups[4], audioDuration, totalCleanChars);
             events.Add(new ContentCardEvent
             {
+                cut = CutAt(match),
                 triggerTime = time,
                 cardType = ContentCardType.Quote,
                 primaryText = match.Groups[1].Value,
@@ -373,6 +395,7 @@ public static class ContentZoneTagParser
                                  match.Groups[4].Value, match.Groups[5].Value };
             events.Add(new ContentCardEvent
             {
+                cut = CutAt(match),
                 triggerTime = time,
                 cardType = ContentCardType.Compare,
                 primaryText = fields[0],
@@ -414,6 +437,7 @@ public static class ContentZoneTagParser
             var fields = new[] { match.Groups[1].Value, match.Groups[2].Value, match.Groups[3].Value, match.Groups[4].Value };
             events.Add(new ContentCardEvent
             {
+                cut = CutAt(match),
                 triggerTime = time,
                 cardType = ContentCardType.Versus,
                 primaryText = fields[1],
@@ -452,6 +476,7 @@ public static class ContentZoneTagParser
                 : DocumentStamp.None;
             events.Add(new ContentCardEvent
             {
+                cut = CutAt(match),
                 triggerTime = time,
                 cardType = ContentCardType.Document,
                 primaryText = match.Groups[1].Value,
@@ -493,6 +518,7 @@ public static class ContentZoneTagParser
             bool wide = match.Groups[4].Success && match.Groups[4].Value == "Wide";
             events.Add(new ContentCardEvent
             {
+                cut = CutAt(match),
                 triggerTime = time,
                 cardType = ContentCardType.Timeline,
                 primaryText = match.Groups[1].Value,
@@ -511,6 +537,7 @@ public static class ContentZoneTagParser
             float time = ResolveTriggerTime(script, match.Index, match.Groups[2], audioDuration, totalCleanChars);
             events.Add(new ContentCardEvent
             {
+                cut = CutAt(match),
                 triggerTime = time,
                 cardType = ContentCardType.Timeline,   // AssignWideTimelineRuns decides whose it is
                 primaryText = match.Groups[1].Value,
@@ -565,6 +592,7 @@ public static class ContentZoneTagParser
 
             events.Add(new ContentCardEvent
             {
+                cut = CutAt(match),
                 triggerTime = time,
                 cardType = ContentCardType.Map,
                 primaryText = fields[2],
@@ -595,6 +623,7 @@ public static class ContentZoneTagParser
             ParseStatModifiers(match.Groups[6].Value, out StatArrow arrow, out EntryDirection? side);
             events.Add(new ContentCardEvent
             {
+                cut = CutAt(match),
                 triggerTime = time,
                 cardType = ContentCardType.Stat,
                 primaryText = match.Groups[1].Value,
@@ -621,6 +650,7 @@ public static class ContentZoneTagParser
             {
                 events.Add(new ContentCardEvent
                 {
+                    cut = CutAt(match),
                     triggerTime = time,
                     cardType = ContentCardType.Logo,
                     dismissesCard = true
@@ -631,6 +661,7 @@ public static class ContentZoneTagParser
 
             events.Add(new ContentCardEvent
             {
+                cut = CutAt(match),
                 triggerTime = time,
                 cardType = ContentCardType.Logo,
                 primaryText = name,
@@ -654,6 +685,7 @@ public static class ContentZoneTagParser
             {
                 events.Add(new ContentCardEvent
                 {
+                    cut = CutAt(match),
                     triggerTime = time,
                     cardType = ContentCardType.BRoll,
                     dismissesCard = true
@@ -664,6 +696,7 @@ public static class ContentZoneTagParser
 
             events.Add(new ContentCardEvent
             {
+                cut = CutAt(match),
                 triggerTime = time,
                 cardType = ContentCardType.BRoll,
                 primaryText = name,
@@ -689,6 +722,7 @@ public static class ContentZoneTagParser
                 typeof(ContentCardType), match.Groups[1].Value);
             events.Add(new ContentCardEvent
             {
+                cut = CutAt(match),
                 triggerTime = time,
                 cardType = type,
                 dismissesCard = true,
@@ -713,6 +747,7 @@ public static class ContentZoneTagParser
 
             events.Add(new ContentCardEvent
             {
+                cut = CutAt(match),
                 triggerTime = time,
                 cardType = ContentCardType.BigMedia,
                 primaryText = name,
@@ -729,6 +764,7 @@ public static class ContentZoneTagParser
             float time = ResolveTriggerTime(script, match.Index, match.Groups[2], audioDuration, totalCleanChars);
             events.Add(new ContentCardEvent
             {
+                cut = CutAt(match),
                 triggerTime = time,
                 cardType = ContentCardType.BigMedia,
                 primaryText = match.Groups[1].Value.Trim(),
@@ -754,6 +790,7 @@ public static class ContentZoneTagParser
 
             events.Add(new ContentCardEvent
             {
+                cut = CutAt(match),
                 triggerTime = time,
                 cardType = ContentCardType.BigText,
                 primaryText = text,
@@ -773,6 +810,8 @@ public static class ContentZoneTagParser
             float time = ResolveTriggerTime(script, match.Index, match.Groups[2], audioDuration, totalCleanChars);
             events.Add(new ContentCardEvent
             {
+                cut = CutAt(match),
+                keepsMotion = cutTags != null && cutTags.KeepsMotion(match.Index),
                 triggerTime = time,
                 cardType = ContentCardType.BigImage,
                 primaryText = match.Groups[1].Value.Trim(),
@@ -797,6 +836,7 @@ public static class ContentZoneTagParser
             float time = ResolveTriggerTime(script, match.Index, match.Groups[4], audioDuration, totalCleanChars);
             events.Add(new ContentCardEvent
             {
+                cut = CutAt(match),
                 triggerTime = time,
                 cardType = ContentCardType.Clipping,
                 primaryText = match.Groups[1].Value,
@@ -833,6 +873,7 @@ public static class ContentZoneTagParser
             float time = ResolveTriggerTime(script, match.Index, match.Groups[2], audioDuration, totalCleanChars);
             events.Add(new ContentCardEvent
             {
+                cut = CutAt(match),
                 triggerTime = time,
                 cardType = ContentCardType.Document,   // unused: isMark routes it
                 primaryText = match.Groups[1].Value,
@@ -869,6 +910,7 @@ public static class ContentZoneTagParser
             var fields = new[] { match.Groups[1].Value, match.Groups[2].Value, match.Groups[3].Value };
             events.Add(new ContentCardEvent
             {
+                cut = CutAt(match),
                 triggerTime = time,
                 cardType = ContentCardType.Graph,
                 primaryText = fields[0],

@@ -268,7 +268,7 @@ namespace MugsTech.Stage
                 case Phase.In:
                     clock += dt;
                     Place(NameLabelMath.SlideIn(clock));
-                    if (clock >= MugsTech.Style.VideoStyle.Active.Motion(NameLabelMath.SlideInSeconds)) { phase = Phase.Hold; clock = 0f; Place(1f); CheckBackdrop(); }
+                    if (clock >= LabelMotion(NameLabelMath.SlideInSeconds)) { phase = Phase.Hold; clock = 0f; Place(1f); CheckBackdrop(); }
                     FollowMugs();
                     break;
 
@@ -281,10 +281,16 @@ namespace MugsTech.Stage
                 case Phase.Out:
                     clock += dt;
                     Place(Mathf.LerpUnclamped(outFrom, 0f, NameLabelMath.SlideOut(clock)));
-                    if (clock >= MugsTech.Style.VideoStyle.Active.Motion(NameLabelMath.SlideOutSeconds)) Hide();
+                    if (clock >= LabelMotion(NameLabelMath.SlideOutSeconds)) Hide();
                     break;
             }
         }
+
+        // How long the label's slide takes: the style's length — or nothing,
+        // for a label written with ",Cut" (in its corner on its frame, gone on
+        // the frame it ends).
+        float LabelMotion(float seconds) =>
+            current != null && current.Cut ? 0f : MugsTech.Style.VideoStyle.Active.Motion(seconds);
 
         void Fire(StageTags.NameMarker m, float t)
         {
@@ -314,7 +320,7 @@ namespace MugsTech.Stage
             Place(0f);
             Shown++;
 
-            Debug.Log($"[Card] t={t:F2}s Name shown (\"{m.Name}\", {(right ? "lower right" : "lower left")})");
+            Debug.Log($"[Card] t={t:F2}s Name shown (\"{m.Name}\", {(right ? "lower right" : "lower left")}{(m.Cut ? ", ,Cut" : "")})");
             if (fit.NameBelowFloor)
                 Debug.LogWarning($"[Card] Name \"{m.Name}\" only fits the label at {fit.NameSize / (FrameSize().y / 1080f):F0} px — under the " +
                                  $"{NameLabelMath.NameMinPx:F0} px floor. Shorten it.");
@@ -345,7 +351,7 @@ namespace MugsTech.Stage
             SetLabel(current.Name, current.Role, right);
             phase = Phase.In;
             clock = 0f;
-            Place(MugsTech.Style.VideoStyle.Active.CardsAnimate ? 0f : 1f);   // (no card motion: it is simply in the other corner)
+            Place(LabelMotion(1f) > 0f ? 0f : 1f);   // (no card motion, or ,Cut: it is simply in the other corner)
         }
 
         void StartOut()

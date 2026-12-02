@@ -40,6 +40,10 @@ public partial class MediaPresentationSystem
     // The handover is over but its dim is still fading: he keeps its layer
     // until the sheet has gone, or he would be under it for those frames.
     private bool handoverTail;
+    // Everything under him was written with ",Cut": it goes on its cut, and
+    // the dim (and his layer) go on that same frame — no frame of a fading
+    // sheet over a picture that is already gone.
+    private bool handoverUnderCut;
     private int handoverCount;
     private float handoverSeconds;
     private HandoverDim handoverDim;
@@ -106,6 +110,8 @@ public partial class MediaPresentationSystem
         handoverClosing = false;
         handoverOver = over;
         handoverMedia = isShowingMedia && mediaIsFullFrame;
+        ContentCard under = contentZoneController != null ? contentZoneController.ActiveCard : null;
+        handoverUnderCut = (under == null || under.IsCut) && (!handoverMedia || mediaShownCut) && (under != null || handoverMedia);
 
         bool dims = StageMath.IsFull(target) && MugsTech.Style.VideoStyle.Active.HandoverDims;
         if (dims && handoverDim == null && mediaCanvas != null)
@@ -167,11 +173,25 @@ public partial class MediaPresentationSystem
 
         if (!card && !handoverMedia)
         {
-            FinishHandover($"{Capitalised(handoverOver)} has closed behind him");
+            FinishHandover($"{Capitalised(handoverOver)} has closed behind him", atOnce: handoverUnderCut);
             return;
         }
         if (handoverDim != null && StageMath.IsFull(currentPosition))
-            handoverDim.FadeTo((card && !cardLeaving) || (handoverMedia && !handoverMediaFading), DimOutSeconds);
+            handoverDim.FadeTo((card && !cardLeaving) || (handoverMedia && !handoverMediaFading),
+                               handoverUnderCut ? 0f : DimOutSeconds);
+    }
+
+    /// <summary>
+    /// What he stands in front of was written ",Cut" and goes on this frame
+    /// (its card's hide, or the picture's teardown): the dim under him goes on
+    /// this same frame. StepHandover runs in Update, before the card and media
+    /// trackers, so it would only see it gone on the next frame — on the first
+    /// take of the per-tag cut that left one frame of a dim over nothing.
+    /// </summary>
+    public void HandoverUnderCutAway()
+    {
+        if (!handover || !handoverUnderCut || handoverDim == null) return;
+        handoverDim.FadeTo(false, 0f);
     }
 
     // How long the dim takes to clear (nothing, in a Video style without fades).
@@ -179,8 +199,9 @@ public partial class MediaPresentationSystem
 
     // An image that ends while he stands in front of it fades away behind
     // him (media otherwise ends on a cut), and the dim goes with it. In a
-    // Video style without fades it ends on its cut, like any other image.
-    bool MediaFadesBehindPresenter => handover && handoverMedia && MugsTech.Style.VideoStyle.Active.Animates;
+    // Video style without fades — or written with ",Cut" — it ends on its
+    // cut, like any other image.
+    bool MediaFadesBehindPresenter => handover && handoverMedia && MugsTech.Style.VideoStyle.Active.Animates && !mediaShownCut;
 
     IEnumerator FadeMediaBehindPresenter()
     {
