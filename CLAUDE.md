@@ -243,6 +243,31 @@ before any card or media parser sees the script).
   he would stand behind the wide card for the frames it takes to close.
   `,Over` on a close stance is refused with a warning until the brief's step 4.
   The `Stance_*` self-tests (`TtsPipelineSelfTests.Stance.cs`) hold all of it.
+- **The corner bust — `{Position:CornerLeft}` / `{Position:CornerRight}`** (the
+  stances brief's step 3) is a larger small appearance: `IsCorner`, and through
+  `IsSmall` / `IsWide` everything a peek is (the stage stays wide, the peek's
+  layer 30500, led, cards never wait, zooms ignored, captions off). Its own:
+  the pose `StageMath.Corner` — **1.3×, a third of his outline (his tail)
+  outside the side edge**, the top 72 % of him above the bottom edge but never
+  more than 52 % of the frame's height, what shows at most 30 % of its width.
+  The creator picked that over the brief's 26 / 30 / 34 % (whole outline in
+  the frame, the peek's way) from a sheet on 2026-12-02: with the tail
+  counted, 30 % is 0.93× — smaller than he stands at Left. It is sized from
+  `ReferenceBody()` (`SmallPoseFor`; a peek still measures the sprite that is
+  showing). Its legs are `RiseToCorner` / `DropFromCorner` / `ToCorner`: the
+  peek's shapes at their own length — **`CornerRiseSeconds` 0.65,
+  `CornerDropSeconds` 0.50**, the creator's pick after the first take (at the
+  brief's 0.50 / 0.40 the rise's fastest step measured 106–142 px a frame
+  against the peek's 70) — always out, then in. `LongestArrivalSeconds` was
+  NOT raised for them: `PresenterLandCap` stays 1.25 s for every script
+  (corner → full is 1.15 s, inside it). The meter counts its seconds as peek seconds and its
+  count apart (`cornerCount`, `MugsOnScreen.Corner`). **It warns when it
+  covers text** (`WarnIfCornerCoversText`, once per tag, judged when he
+  stands there): an `article_…` capture under him, or his box
+  (`StageMath.CornerCovers`) overlapping an X post or the ZONE of a wide card
+  — the zone, not the card: a card written on his beat is still sliding in.
+  `stage.cornerTextWarnings` counts them. `mediaShownKind` remembers what kind
+  of picture has the frame.
 - **Arrive on the word: an arrival from off stage starts early, and its tag
   is never moved.** `Stage/ArrivalLeads` (pure) plans it from the PARSED
   times — final by then, so the three timing defences, the `{Pause}` pins and

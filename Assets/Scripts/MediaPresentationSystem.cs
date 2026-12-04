@@ -3833,7 +3833,13 @@ public enum CharacterPosition
     // (StageMath.IsFull): the side move never sees one. See StageMath.Close.
     CloseLeft, // {Position:CloseLeft} — larger at the left, the card or picture beside him
     CloseRight, // {Position:CloseRight} — the same, at the right
-    CloseCenter // {Position:CloseCenter} — the solo close-up: larger still, alone, a little left of the middle (Center's layout)
+    CloseCenter, // {Position:CloseCenter} — the solo close-up: larger still, alone, a little left of the middle (Center's layout)
+
+    // The corner bust (appended): a larger small appearance — from the belly
+    // up at a bottom corner, in front of the picture. The peek's rules (the
+    // stage stays wide), its own pose and timings. See StageMath.Corner.
+    CornerLeft,  // {Position:CornerLeft} — from the belly up at the lower left, facing the centre
+    CornerRight  // {Position:CornerRight} — the same, at the lower right
 }
 
 /// <summary>

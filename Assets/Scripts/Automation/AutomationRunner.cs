@@ -582,6 +582,10 @@ public class AutomationRunner : MonoBehaviour
               // are in mugsOnScreenShare as well).
               .Append(", \"closeCount\": ").Append(onStage.CloseCount)
               .Append(", \"closeSeconds\": ").Append(F(onStage.CloseSeconds))
+              // Corner busts ({Position:CornerLeft/CornerRight}); their time is in
+              // mugsPeekShare. cornerTextWarnings: those that came up over text.
+              .Append(", \"cornerCount\": ").Append(onStage.CornerCount)
+              .Append(", \"cornerTextWarnings\": ").Append(onStage.CornerTextWarnings)
               .Append("},\n");
         // The Video style the take was made in (main menu ▸ Video style, or
         // this run's --auto-style): "classic" or "handdrawn".

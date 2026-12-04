@@ -13,6 +13,8 @@ using UnityEngine;
 //                                                   1.6×, his feet under the frame
 //   {Position:CloseCenter}                         the solo close-up: Center's layout,
 //                                                   1.8×, alone, a little left of the middle
+//   {Position:CornerLeft} / {Position:CornerRight} the corner bust: a larger small appearance,
+//                                                   from the belly up, in front of the picture
 //
 // A stance is a place and a size for the sprites he has; it is always cut to.
 // The pose is pure (StageMath.Close); the rig tests need the engine.
@@ -27,11 +29,15 @@ public static partial class TtsPipelineSelfTests
         Stance_SoloPoseLimits(log);
         Stance_Plans(log);
         Stance_MeterCountsThem(log);
+        Stance_CornerWordsAndRules(log);
+        Stance_CornerPoseLimits(log);
+        Stance_CornerPlans(log);
 
         try
         {
             Stance_CloseOnTheRig_Engine(log);
             Stance_SoloOnTheRig_Engine(log);
+            Stance_CornerOnTheRig_Engine(log);
         }
         catch (Exception e)
         {
@@ -612,6 +618,318 @@ public static partial class TtsPipelineSelfTests
             cz.ClearForTransition();
             rig.Call("StepFrontHold");
             log.IsTrue(rig.Mps.PresenterOrderNow == null, "solo rig: …and back at his own order once it has gone");
+        }
+        finally
+        {
+            VisualsRuntimeApplier.CardFontOverride = savedFont;
+            UnityEngine.Object.DestroyImmediate(rig.Root);
+            UnityEngine.Object.DestroyImmediate(zoneRoot);
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // The corner bust
+    // -----------------------------------------------------------------------
+
+    static void Stance_CornerWordsAndRules(Log log)
+    {
+        CharacterPosition L = CharacterPosition.Left, R = CharacterPosition.Right, C = CharacterPosition.Center, Off = CharacterPosition.Off,
+                          PL = CharacterPosition.PeekLeft, PR = CharacterPosition.PeekRight, LL = CharacterPosition.LeanLeft, LR = CharacterPosition.LeanRight,
+                          CL = CharacterPosition.CloseLeft, CR = CharacterPosition.CloseRight, CC = CharacterPosition.CloseCenter,
+                          KL = CharacterPosition.CornerLeft, KR = CharacterPosition.CornerRight;
+
+        log.IsTrue((int)KL == 11 && (int)KR == 12, "corner: the corner busts are appended (every older position keeps its number)");
+        log.IsTrue(StageMath.TryParsePosition("CornerLeft", out CharacterPosition p) && p == KL && StageMath.TryParsePosition("cornerright", out p) && p == KR,
+            "corner: CornerLeft and CornerRight are position words");
+
+        Regex tag = MediaPresentationSystem.PositionTagRegex;
+        foreach (string side in new[] { "CornerLeft", "CornerRight" })
+            foreach (string word in new[] { "", ",Cut", ",Over" })
+            {
+                string written = $"{{Position:{side}{word}}}";
+                Match m = tag.Match(written);
+                log.IsTrue(m.Success && m.Length == written.Length && m.Groups[1].Value == side, $"corner: {written} is a position tag");
+                string body = $"{written}\nNone of them are named.\n";
+                StageAllRecognised(log, body, $"corner: {written}");
+                string timed = StageRoundTrip(log, body, $"corner: {written}");
+                Match stamped = tag.Match(timed);
+                log.IsTrue(stamped.Success && stamped.Groups[1].Value == side && stamped.Groups[5].Success, $"corner: the stamped {written.TrimEnd('}')},T=…}} is what the runtime parser reads");
+            }
+
+        foreach (CharacterPosition corner in new[] { KL, KR })
+        {
+            log.IsTrue(StageMath.IsCorner(corner) && StageMath.IsSmall(corner) && StageMath.IsWide(corner), $"corner: {corner} is a small appearance: the stage stays wide");
+            log.IsTrue(!StageMath.IsFull(corner) && !StageMath.IsClose(corner) && !StageMath.IsPeek(corner) && !StageMath.IsLean(corner),
+                $"corner: {corner} is not a full position, a close stance, a peek or a lean");
+            log.IsTrue(StageMath.SideOf(corner) == corner && !StageMath.HidesSideCards(corner), $"corner: {corner} is its own place; it hides no cards");
+            log.IsTrue(!StageMath.CardsWaitFor(Off, corner) && !StageMath.CardsWaitFor(L, corner), $"corner: cards never wait for {corner}");
+            log.IsTrue(!StageMath.MoveEndsMedia(Off, corner) && !StageMath.MoveEndsMedia(corner, Off) && !StageMath.MoveEndsMedia(PL, corner) && !StageMath.MoveEndsMedia(corner, LR),
+                $"corner: off ↔ {corner} ↔ a peek or a lean keeps the picture (the stage stays wide)");
+            log.IsTrue(StageMath.MoveEndsMedia(corner, L) && StageMath.MoveEndsMedia(C, corner) && StageMath.MoveEndsMedia(corner, CL) && StageMath.MoveEndsMedia(CC, corner),
+                $"corner: {corner} ↔ a full position or a close stance ends it (the layout changes)");
+            log.IsTrue(StageMath.CanHandOver(corner, true, false), $"corner: from {corner} a ,Over is a handover (he was away from what has the frame)");
+            log.IsTrue(StageMath.AlwaysCuts(corner, CL) && StageMath.AlwaysCuts(corner, CC) && !StageMath.AlwaysCuts(CL, corner) && !StageMath.AlwaysCuts(CC, corner) &&
+                       !StageMath.AlwaysCuts(L, corner) && !StageMath.AlwaysCuts(Off, corner) && !StageMath.AlwaysCuts(corner, C),
+                $"corner: {corner} is a move, never a forced cut — only a close stance is cut to");
+        }
+        foreach (CharacterPosition old in new[] { L, R, C, Off, PL, PR, LL, LR, CL, CR, CC })
+            log.IsTrue(!StageMath.IsCorner(old), $"corner: {old} is not a corner bust");
+        log.IsTrue(StageMath.IsAtRight(KR) && StageMath.IsAtRight(PR) && StageMath.IsAtRight(LR) && !StageMath.IsAtRight(KL) && !StageMath.IsAtRight(PL) && !StageMath.IsAtRight(LL) && !StageMath.IsAtRight(R),
+            "corner: he faces into the frame — mirrored at the right-hand corner, peek and lean");
+        log.IsTrue(NameLabelMath.OnRight(KL) && !NameLabelMath.OnRight(KR), "corner: a name label keeps to the other lower corner");
+        log.IsTrue(ChapterTitles.OppositeOf(KL) == ChapterTitles.Side.Center, "corner: a chapter title goes where it goes over a peek");
+
+        // The meter: its seconds are peek seconds, its count is its own.
+        var meter = new StageMeter();
+        meter.Add(2f, MugsOnScreen.Off); meter.Add(3f, MugsOnScreen.Corner); meter.Add(1f, MugsOnScreen.Off); meter.Add(1f, MugsOnScreen.Peek); meter.Add(2f, MugsOnScreen.Corner);
+        log.IsTrue(meter.CornerCount == 2 && meter.PeekCount == 1 && meter.LeanCount == 0, "corner meter: corner busts are counted apart from peeks and leans");
+        log.Near(6f, meter.PeekSeconds, 1e-6f, "corner meter: their seconds are peek seconds");
+        log.Near(6f / 9f, meter.PeekShare, 1e-6f, "corner meter: …in mugsPeekShare");
+        log.IsTrue(meter.FullSeconds == 0f && meter.CloseCount == 0, "corner meter: not on-screen time at a full position");
+        log.IsTrue(meter.Line().Contains("peek"), "corner meter: the take's log line names the peek share when there was only a corner bust");
+    }
+
+    static void Stance_CornerPoseLimits(Log log)
+    {
+        StageMath.Frame frame = TestFrame;
+
+        void Edges(StageMath.PeekPose pose, StageMath.Body facing, out float left, out float right, out float bottom, out float top)
+        {
+            Vector2 centre = pose.Rest + facing.CentreOffset * pose.Scale;
+            left = centre.x - facing.Size.x * pose.Scale * 0.5f;
+            right = centre.x + facing.Size.x * pose.Scale * 0.5f;
+            bottom = centre.y - facing.Size.y * pose.Scale * 0.5f;
+            top = centre.y + facing.Size.y * pose.Scale * 0.5f;
+        }
+
+        var bodies = new (string name, StageMath.Body body)[]
+        {
+            ("his measured outline", MeasuredBody),
+            ("the default outline", StageMath.DefaultBody),
+            ("a narrow outline", new StageMath.Body { CentreOffset = new Vector2(0.1f, 3.0f), Size = new Vector2(2.6f, 6.0f) }),
+            ("a wide outline", new StageMath.Body { CentreOffset = new Vector2(-1.1f, 3.2f), Size = new Vector2(9.0f, 6.2f) }),
+        };
+        foreach (var (name, body) in bodies)
+            foreach (bool right in new[] { false, true })
+            {
+                string what = $"corner pose ({name}, {(right ? "right" : "left")})";
+                StageMath.Body facing = right ? StageMath.Mirrored(body) : body;
+                StageMath.PeekPose pose = StageMath.Corner(right, facing, frame);
+                Edges(pose, facing, out float l, out float r, out float b, out float t);
+                float w = r - l, h = t - b;
+
+                log.IsTrue(pose.Scale > 0f && pose.Scale <= StageMath.CornerMaxScale + 1e-5f, $"{what}: never larger than {StageMath.CornerMaxScale}× ({pose.Scale:F3})");
+                log.IsTrue(pose.VisibleWidth <= StageMath.CornerMaxWidthOfFrame * frame.Width + 1e-3f, $"{what}: what shows is at most {StageMath.CornerMaxWidthOfFrame:P0} of the frame's width ({pose.VisibleWidth / frame.Width:P1})");
+                log.IsTrue(pose.VisibleHeight <= StageMath.CornerMaxHeightOfFrame * frame.Height + 1e-3f, $"{what}: …and at most {StageMath.CornerMaxHeightOfFrame:P0} of its height ({pose.VisibleHeight / frame.Height:P1})");
+                log.Near(Mathf.Min(StageMath.CornerSpriteShare * h, StageMath.CornerMaxHeightOfFrame * frame.Height), pose.VisibleHeight, 1e-3f,
+                    $"{what}: from the belly up — the top {StageMath.CornerSpriteShare:P0} of him, or as much as the height limit allows");
+                log.Near(frame.Bottom + pose.VisibleHeight, t, 1e-3f, $"{what}: that much of him is above the frame's bottom edge");
+
+                // His tail is outside the side edge; the rest of his width is what shows.
+                float outside = right ? r - frame.Right : frame.Left - l;
+                log.Near(StageMath.CornerOutsideShare * w, outside, 1e-3f, $"{what}: {StageMath.CornerOutsideShare:P0} of his width — his tail — is outside the side edge");
+                log.Near(w - outside, pose.VisibleWidth, 1e-3f, $"{what}: …and the rest is the width it reports");
+                log.IsTrue(!StageMath.InView(pose.Hidden, facing, frame, pose.Scale), $"{what}: his hidden start is wholly below the frame");
+                log.IsTrue(Mathf.Abs(pose.Hidden.x - pose.Rest.x) < 1e-6f, $"{what}: …straight below where he rests (he rises, he does not slide)");
+
+                Rect covers = StageMath.CornerCovers(right, pose, frame);
+                log.IsTrue(Mathf.Abs((right ? covers.xMax - 1f : covers.xMin)) < 1e-5f && Mathf.Abs(covers.yMin) < 1e-5f &&
+                           Mathf.Abs(covers.width - pose.VisibleWidth / frame.Width) < 1e-5f && Mathf.Abs(covers.height - pose.VisibleHeight / frame.Height) < 1e-5f,
+                    $"{what}: what he covers is that box in the frame's lower corner");
+            }
+
+        // His own outline: the pose the creator picked — 1.3×, 28 % of the frame wide, 52 % high, two thirds of him.
+        StageMath.PeekPose mine = StageMath.Corner(false, MeasuredBody, frame);
+        log.Near(StageMath.CornerMaxScale, mine.Scale, 1e-5f, "corner pose: his own outline stands at the full 1.3×");
+        log.Near(0.277f, mine.VisibleWidth / frame.Width, 0.003f, "corner pose: …28 % of the frame's width (the pose sheet's number)");
+        log.Near(0.52f, mine.VisibleHeight / frame.Height, 1e-4f, "corner pose: …52 % of its height (the height limit)");
+        log.Near(0.67f, mine.VisibleHeight / (MeasuredBody.Size.y * mine.Scale), 0.01f, "corner pose: …the top 67 % of him");
+        StageMath.PeekPose peek = StageMath.Peek(false, MeasuredBody, frame);
+        log.IsTrue(mine.Scale > peek.Scale * 1.5f && mine.VisibleHeight > peek.VisibleHeight * 2f, "corner pose: far larger than a peek — his hands are in the frame");
+        StageMath.PeekPose mirrored = StageMath.Corner(true, StageMath.Mirrored(MeasuredBody), frame);
+        log.IsTrue(Mathf.Abs(mirrored.Rest.x + mine.Rest.x) < 1e-4f && Mathf.Abs(mirrored.Rest.y - mine.Rest.y) < 1e-5f, "corner pose: CornerRight is CornerLeft mirrored");
+
+        // A wide outline comes down in scale until what shows is 30 % of the frame.
+        StageMath.PeekPose wide = StageMath.Corner(false, bodies[3].body, frame);
+        log.Near(StageMath.CornerMaxWidthOfFrame * frame.Width / ((1f - StageMath.CornerOutsideShare) * 9.0f), wide.Scale, 1e-4f, "corner pose: a wide outline is scaled down to the width limit");
+
+        // What it covers, against what is read. (Boxes in shares of the frame, y from the bottom.)
+        Rect left = StageMath.CornerCovers(false, mine, frame), rightBox = StageMath.CornerCovers(true, mirrored, frame);
+        Rect wideCard = Rect.MinMaxRect(StageMath.WideXMin, 1f - StageMath.WideYMax, StageMath.WideXMax, 1f - StageMath.WideYMin);
+        log.IsTrue(StageMath.BoxesOverlap(left, wideCard) && StageMath.BoxesOverlap(rightBox, wideCard), "corner covers: a corner bust overlaps a wide card (it is warned about)");
+        Rect narrowPost = Rect.MinMaxRect(0.32f, 0.08f, 0.68f, 0.92f), widePost = Rect.MinMaxRect(0.18f, 0.2f, 0.82f, 0.8f);
+        log.IsTrue(!StageMath.BoxesOverlap(left, narrowPost) && !StageMath.BoxesOverlap(rightBox, narrowPost), "corner covers: a post in the middle of the frame is clear of both corners");
+        log.IsTrue(StageMath.BoxesOverlap(left, widePost) && StageMath.BoxesOverlap(rightBox, widePost), "corner covers: a wider post is not");
+        log.IsTrue(!StageMath.BoxesOverlap(left, Rect.MinMaxRect(left.xMax, 0f, 1f, 1f)) && !StageMath.BoxesOverlap(left, Rect.MinMaxRect(0f, left.yMax, 1f, 1f)),
+            "corner covers: boxes that only touch do not overlap");
+    }
+
+    static void Stance_CornerPlans(Log log)
+    {
+        var all = new[]
+        {
+            CharacterPosition.Left, CharacterPosition.Right, CharacterPosition.Center, CharacterPosition.Off,
+            CharacterPosition.PeekLeft, CharacterPosition.PeekRight, CharacterPosition.LeanLeft, CharacterPosition.LeanRight,
+            CharacterPosition.CloseLeft, CharacterPosition.CloseRight, CharacterPosition.CloseCenter,
+            CharacterPosition.CornerLeft, CharacterPosition.CornerRight,
+        };
+        // Always out, then in — the rule a peek has.
+        foreach (CharacterPosition corner in new[] { CharacterPosition.CornerLeft, CharacterPosition.CornerRight })
+            foreach (CharacterPosition other in all)
+            {
+                if (other == corner) continue;
+                string to = other == CharacterPosition.Off ? "RiseToCorner"
+                          : StageMath.IsPeek(other) ? "DropFromPeek,RiseToCorner"
+                          : StageMath.IsLean(other) ? "LeanOut,RiseToCorner"
+                          : StageMath.IsCorner(other) ? "DropFromCorner,RiseToCorner"
+                          : "SlideOut,RiseToCorner";   // a full position, or a close stance (he slides out at his size)
+                log.AreEqual(to, Legs(StageMath.PlanTravel(other, corner)), $"corner plan: {other} → {corner}");
+
+                string from = StageMath.IsClose(other) ? ""   // a close stance is cut to
+                            : other == CharacterPosition.Off ? "DropFromCorner,Park"
+                            : StageMath.IsPeek(other) ? "DropFromCorner,RiseToPeek"
+                            : StageMath.IsLean(other) ? "DropFromCorner,LeanIn"
+                            : StageMath.IsCorner(other) ? "DropFromCorner,RiseToCorner"
+                            : "DropFromCorner,PopUp";
+                log.AreEqual(from, Legs(StageMath.PlanTravel(corner, other)), $"corner plan: {corner} → {other}");
+            }
+        log.AreEqual("ToCorner", Legs(StageMath.PlanTravel(CharacterPosition.Off, CharacterPosition.CornerRight, inView: true)),
+            "corner plan: caught still in view on his way off and wanted as a corner bust, he comes up from where he is");
+
+        log.Near(0.65f, StageMath.CornerRiseSeconds, 1e-6f, "corner plan: he comes up in 0.65 s — his pop-up's time (the creator's pick; the brief's 0.50 s was too quick next to the peek)");
+        log.Near(0.50f, StageMath.CornerDropSeconds, 1e-6f, "corner plan: …and is down again in 0.50 s");
+        log.IsTrue(StageMath.CornerRiseSeconds > StageMath.PeekRiseSeconds && StageMath.CornerDropSeconds > StageMath.PeekDropSeconds,
+            "corner plan: both are longer than the peek's: he travels nearly twice as far");
+        log.Near(StageMath.CornerRiseSeconds, StageMath.TravelSeconds(CharacterPosition.Off, CharacterPosition.CornerLeft), 1e-6f, "corner plan: from off stage that is the whole move");
+        log.Near(StageMath.CornerDropSeconds + StageMath.PopUpSeconds, StageMath.TravelSeconds(CharacterPosition.CornerLeft, CharacterPosition.Center), 1e-6f,
+            "corner plan: to Center it is the drop, then the pop-up (out, then in)");
+        log.IsTrue(StageMath.CornerDropSeconds + StageMath.PopUpSeconds <= StageMath.LongestArrivalSeconds + 0.25f,
+            "corner plan: …which still lands inside the longest wait a card may have for him (the cap is unchanged for every script)");
+        log.Near(1.00f, StageMath.LongestArrivalSeconds, 1e-6f, "corner plan: (the longest arrival the cap is made from is the peek's, as it was)");
+
+        // A tag that catches him dropping out of a corner bust.
+        void Leaving(CharacterPosition leaving, CharacterPosition target, bool inView, string wantLegs, bool wantFinish, string what)
+        {
+            List<StageLeg> legs = StageMath.PlanWhileLeaving(leaving, target, inView, out bool finish);
+            log.AreEqual(wantLegs, Legs(legs), $"corner plan: {what}");
+            log.IsTrue(finish == wantFinish, $"corner plan: {what} — " + (wantFinish ? "the drop is finished first" : "nothing is finished first"));
+        }
+        CharacterPosition KR = CharacterPosition.CornerRight;
+        Leaving(KR, KR, true, "ToCorner", false, "dropping out of a corner bust and wanted back in it, he comes back up from where he is");
+        Leaving(KR, CharacterPosition.Center, true, "PopUp", true, "dropping out of one and wanted at Center — it never grows into an entrance");
+        Leaving(KR, CharacterPosition.PeekRight, true, "RiseToPeek", true, "dropping out of one and wanted as a peek");
+        Leaving(CharacterPosition.PeekLeft, KR, true, "RiseToCorner", true, "dropping out of a peek and wanted as a corner bust");
+        Leaving(KR, KR, false, "RiseToCorner", false, "already out of sight below it and wanted back");
+        log.IsTrue(StageMath.IsLeaving(StageLeg.DropFromCorner) && !StageMath.IsLeaving(StageLeg.RiseToCorner) && !StageMath.IsLeaving(StageLeg.ToCorner),
+            "corner plan: the drop is a leaving leg; the rise and the come-back are not");
+
+        // The same move as the peek's, given longer: at every share of its time it is as far along.
+        for (int i = 0; i <= 20; i++)
+        {
+            float x = i / 20f;
+            StageMoves.Pose rise = StageMoves.For(StageLeg.RiseToCorner, x * StageMath.CornerRiseSeconds, false),
+                            peekRise = StageMoves.For(StageLeg.RiseToPeek, x * StageMath.PeekRiseSeconds, false),
+                            drop = StageMoves.For(StageLeg.DropFromCorner, x * StageMath.CornerDropSeconds, false),
+                            peekDrop = StageMoves.For(StageLeg.DropFromPeek, x * StageMath.PeekDropSeconds, false);
+            log.IsTrue(Mathf.Abs(rise.Travel - peekRise.Travel) < 1e-4f && Mathf.Abs(drop.Travel - peekDrop.Travel) < 1e-4f,
+                $"corner plan: at {x:P0} of its time the rise and the drop are as far along as the peek's");
+            log.IsTrue(Mathf.Abs(rise.ScaleY - peekRise.ScaleY) < 1e-4f && Mathf.Abs(drop.ScaleY - peekDrop.ScaleY) < 1e-4f && rise.Tilt == 0f && drop.Tilt == 0f,
+                $"corner plan: …with the peek's own give, and upright ({x:P0})");
+        }
+
+        // Led like a peek: he is standing there on the word.
+        var cues = new List<PositionCue>
+        {
+            new PositionCue { Time = 0f, Position = CharacterPosition.Off },
+            new PositionCue { Time = 10f, Position = CharacterPosition.CornerRight },
+            new PositionCue { Time = 14f, Position = CharacterPosition.Off },
+            new PositionCue { Time = 20f, Position = CharacterPosition.CornerLeft, Cut = true },
+        };
+        ArrivalLead[] leads = ArrivalLeads.Plan(cues, null);
+        log.IsTrue(leads[1].Led && Mathf.Abs(leads[1].Seconds - StageMath.CornerRiseSeconds) < 1e-4f, "corner plan: a corner bust from off stage starts early by its rise, like a peek");
+        log.IsTrue(!leads[3].Led, "corner plan: …and with ,Cut it is a cut on the tag");
+    }
+
+    static void Stance_CornerOnTheRig_Engine(Log log)
+    {
+        TMPro.TMP_FontAsset savedFont = VisualsRuntimeApplier.CardFontOverride;
+        VisualsRuntimeApplier.CardFontOverride = null;
+        StageRig rig = BuildStageRig();
+        ContentZoneController cz = BuildStageZone(out GameObject zoneRoot, out RectTransform sideZone);
+        try
+        {
+            StageMath.Frame frame = TestFrame;
+            StageMath.Body body = StageMath.DefaultBody;
+            CharacterPosition L = CharacterPosition.Left, C = CharacterPosition.Center, Off = CharacterPosition.Off,
+                              PR = CharacterPosition.PeekRight, CL = CharacterPosition.CloseLeft,
+                              KL = CharacterPosition.CornerLeft, KR = CharacterPosition.CornerRight;
+            cz.mediaPresentationSystem = rig.Mps;
+            rig.Mps.contentZoneController = cz;
+            StageMath.PeekPose left = StageMath.Corner(false, body, frame), right = StageMath.Corner(true, body, frame);
+            bool AtPose(StageMath.PeekPose pose) =>
+                ((Vector2)rig.Presenter.position - pose.Rest).magnitude < 1e-4f && Mathf.Abs(rig.Presenter.localScale.x - pose.Scale) < 1e-5f &&
+                Quaternion.Angle(rig.Presenter.rotation, Quaternion.identity) < 1e-3f;
+
+            // Placed on a cut: the pose, at its size, in front of the cards; the stage wide; counted as a corner bust.
+            rig.Call("MoveToPosition", Off, (bool?)true);
+            List<string> warnings = WarningsFrom(() => rig.Call("MoveToPosition", KR, (bool?)true));
+            log.IsTrue(rig.Mps.CurrentPosition == KR && AtPose(right), "corner rig: {Position:CornerRight,Cut} — in the pose, at its size, upright");
+            log.Near(StageMath.CornerMaxScale, rig.Presenter.localScale.x, 1e-5f, "corner rig: …1.3×: larger than at a full position");
+            log.IsTrue(rig.Mps.IsStageWide && rig.Mps.IsPresenterPeeking && !rig.Mps.IsPresenterClose, "corner rig: …the stage stays wide; he is a small appearance");
+            log.AreEqual((int?)StageMath.PeekSortingOrder, rig.Mps.PresenterOrderNow, "corner rig: …at the peek's sorting order (in front of side cards and pictures, behind full-screen cards)");
+            log.AreEqual(MugsOnScreen.Corner, (MugsOnScreen)rig.Call("StageState"), "corner rig: …counted as a corner bust");
+            log.AreEqual(0, warnings.Count, "corner rig: …with nothing under him there is no warning");
+            log.IsTrue((bool)rig.Call("StageIgnoresZoom", ZoomType.In), "corner rig: a zoom is ignored there, as at a peek");
+
+            // The rise: from wholly below the frame to exactly the pose; the frame's bottom edge holds still.
+            rig.Call("MoveToPosition", Off, (bool?)true);
+            log.IsTrue(rig.Presenter.localScale == Vector3.one, "corner rig: {Position:Off,Cut} from it — gone, his own size again");
+            rig.Set("currentPosition", KL);
+            object rise = BeginLeg(rig, StageLeg.RiseToCorner, KL, Off);
+            log.IsTrue(((Vector2)rig.Presenter.position - left.Hidden).magnitude < 1e-4f && !StageMath.InView(rig.Presenter.position, body, frame, left.Scale),
+                "corner rig: the rise starts wholly below the frame, at the lower left");
+            PoseLeg(rig, rise, StageMath.CornerRiseSeconds);
+            log.IsTrue(AtPose(left) && Mathf.Abs(rig.Presenter.localScale.y - left.Scale) < 1e-6f, "corner rig: …and ends exactly in the pose, unsquashed");
+            rig.Set("stageShaped", false);
+
+            // The drop, and out-then-in to everything else.
+            Vector3 pos = rig.Presenter.position;
+            var args = new object[] { KL, Off, null, null };
+            var legs = (List<StageLeg>)rig.Call("PlanStageMove", args);
+            log.AreEqual("DropFromCorner,Park", Legs(legs), "corner rig: {Position:Off} drops him again");
+            object drop = BeginLeg(rig, legs[0], Off, (CharacterPosition)args[2]);
+            PoseLeg(rig, drop, 0f);
+            log.IsTrue((rig.Presenter.position - pos).magnitude < 1e-5f, "corner rig: the drop's first frame is the pose he is in");
+            PoseLeg(rig, drop, StageMath.CornerDropSeconds);
+            log.IsTrue(Mathf.Abs(rig.Presenter.position.x - pos.x) < 1e-4f && !StageMath.InView(rig.Presenter.position, body, frame, left.Scale),
+                "corner rig: …and it ends wholly below the frame, straight down");
+            rig.Call("EndStageShape");
+            rig.Set("currentPosition", Off);
+            rig.Call("MoveToPosition", KL, (bool?)true);
+            foreach (var (to, want) in new[] { (C, "DropFromCorner,PopUp"), (L, "DropFromCorner,PopUp"), (PR, "DropFromCorner,RiseToPeek"), (KR, "DropFromCorner,RiseToCorner") })
+            {
+                args = new object[] { KL, to, null, null };
+                log.AreEqual(want, Legs((List<StageLeg>)rig.Call("PlanStageMove", args)), $"corner rig: {{Position:{to}}} from a corner bust is out, then in");
+            }
+
+            // To a close stance: a cut, at his own layer.
+            rig.Call("MoveToPosition", CL, (bool?)null);
+            log.IsTrue(rig.Mps.CurrentPosition == CL && !rig.Mps.IsPresenterMoving && rig.Mps.PresenterOrderNow == null, "corner rig: a close stance from a corner bust is a cut");
+
+            // Over text: one warning per tag, and he still shows.
+            rig.Call("MoveToPosition", Off, (bool?)true);
+            ContentCardEvent statEvt = StatEvent("40%", 1f, EntryDirection.FromRight);
+            cz.SetTimeline(new List<ContentCardEvent> { statEvt }, null);
+            cz.ShowCard(statEvt);
+            log.IsTrue(cz.ActiveCard != null && cz.ActiveCard.transform.parent.name == "ContentZone_Cards_Wide", "corner rig: (he is off and a Stat is up in the wide slot)");
+            int before = rig.Get<int>("cornerTextWarnings");
+            warnings = WarningsFrom(() => rig.Call("MoveToPosition", KL, (bool?)true));
+            log.IsTrue(AtPose(left), "corner rig: over a wide card he still comes up");
+            log.IsTrue(warnings.Count == 1 && warnings[0].Contains("{Position:CornerLeft}") && warnings[0].Contains("came up over"),
+                $"corner rig: …with one warning that names the tag ({warnings.Count}: {(warnings.Count > 0 ? warnings[0] : "")})");
+            log.AreEqual(before + 1, rig.Get<int>("cornerTextWarnings"), "corner rig: …counted for the render report");
+            log.IsTrue(cz.ActiveCard != null && !cz.ActiveCard.IsHiding && cz.IsStageWide, "corner rig: …and the card stays as it is (the stage is still wide)");
+            cz.ClearForTransition();
         }
         finally
         {

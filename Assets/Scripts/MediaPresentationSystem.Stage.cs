@@ -326,7 +326,7 @@ public partial class MediaPresentationSystem
     void SetPeekFacing(CharacterPosition peek)
     {
         if (characterRenderer != null)
-            characterRenderer.flipX = peek == CharacterPosition.PeekRight || peek == CharacterPosition.LeanRight;
+            characterRenderer.flipX = StageMath.IsAtRight(peek);
     }
 
     /// <summary>
@@ -358,6 +358,7 @@ public partial class MediaPresentationSystem
         stageShortenedLeads = 0;
         closeScaleWarned = false;
         closeSoloScaleWarned = false;
+        cornerTextWarnings = 0;
         handover = false;
         handoverTail = false;
         handoverMedia = false;
@@ -626,6 +627,7 @@ public partial class MediaPresentationSystem
                 frontHeldUntil = t + StageMath.CardGlideSeconds + 0.05f;
                 SetPresenterLayer(true);
             }
+            if (StageMath.IsCorner(target)) WarnIfCornerCoversText(target);
             // A change of shot between two places he stands at (Left → CloseLeft,
             // CloseRight → Right, …) sounds like the cut to that side always
             // has: the position's own tag sound. (From off stage a cut is
@@ -646,11 +648,12 @@ public partial class MediaPresentationSystem
                 SoundLayer.Fire(target == CharacterPosition.Off ? SfxKind.StageOut : SfxKind.StageIn);
             StageLeg first = legs.Count > 0 ? legs[0] : StageLeg.Park;
             how = first == StageLeg.ToFull ? "comes back from where he was"
-                : first == StageLeg.ToPeek ? "comes back up from where he was"
+                : first == StageLeg.ToPeek || first == StageLeg.ToCorner ? "comes back up from where he was"
                 : first == StageLeg.ToLean ? "comes back in from where he was"
                 : StageMath.IsLean(target) ? "leans in"
                 : target == CharacterPosition.Off ? (finishFirst != null ? "he was leaving already" : interrupted ? "leaves from where he was" : "slides out")
                 : StageMath.IsPeek(target) ? "head comes up"
+                : StageMath.IsCorner(target) ? "comes up to his belly"
                 : "pops up";
             if (finishFirst != null && target != CharacterPosition.Off) how += " once he has finished leaving";
         }
@@ -673,6 +676,8 @@ public partial class MediaPresentationSystem
                 ? $"[Stage] t={t:F2}s Mugs leans in from the {(target == CharacterPosition.LeanRight ? "right" : "left")} ({how}) — the stage is wide"
             : StageMath.IsPeek(target)
                 ? $"[Stage] t={t:F2}s Mugs peeks {(target == CharacterPosition.PeekRight ? "right" : "left")} ({how}) — the stage is wide"
+            : StageMath.IsCorner(target)
+                ? $"[Stage] t={t:F2}s Mugs at the lower {(target == CharacterPosition.CornerRight ? "right" : "left")} corner ({how}) — the stage is wide"
             : target == CharacterPosition.CloseCenter
                 ? $"[Stage] t={t:F2}s Mugs close, alone ({how}, {presenterUniform:F2}×)"
             : StageMath.IsClose(target)
@@ -915,10 +920,9 @@ public partial class MediaPresentationSystem
             SetPresenter(gone, 1f, peekSorting: false);
             avatarParent.rotation = UprightRotation();   // (he may have been leaning)
         }
-        else if (StageMath.IsPeek(target))
+        else if (StageMath.IsPeek(target) || StageMath.IsCorner(target))
         {
-            bool right = target == CharacterPosition.PeekRight;
-            StageMath.PeekPose pose = StageMath.Peek(right, body, frame);
+            StageMath.PeekPose pose = SmallPoseFor(target, body, frame);
             SetPresenter(pose.Rest, pose.Scale, peekSorting: true);
             avatarParent.rotation = UprightRotation();
             SetPeekFacing(target);
@@ -953,6 +957,79 @@ public partial class MediaPresentationSystem
             if (avatarSystem != null) avatarSystem.SetSwayBase(rest.position, rest.rotation);
             UpdateFacing(target);
         }
+    }
+
+    // A peek's pose, or a corner bust's. The corner bust is sized from the
+    // REFERENCE outline (ReferenceBody), as the close stances are: the same
+    // pose whatever face he has; the peek keeps the outline of the sprite
+    // that is showing, as it always has.
+    StageMath.PeekPose SmallPoseFor(CharacterPosition target, StageMath.Body body, StageMath.Frame frame)
+    {
+        bool right = StageMath.IsAtRight(target);
+        if (!StageMath.IsCorner(target)) return StageMath.Peek(right, body, frame);
+        StageMath.Body reference = ReferenceBody();
+        return StageMath.Corner(right, right ? StageMath.Mirrored(reference) : reference, frame);
+    }
+
+    // A corner bust stands IN FRONT of what has the frame — which is the
+    // point over a photo or a clip, and a loss over something that is read.
+    // One warning per tag when it has come up over an article capture, or
+    // over part of an X post or a wide card. It still shows.
+    private int cornerTextWarnings;
+
+    void WarnIfCornerCoversText(CharacterPosition corner)
+    {
+        if (!StageMath.IsCorner(corner) || currentPosition != corner) return;
+        bool right = corner == CharacterPosition.CornerRight;
+        StageMath.Body reference = ReferenceBody();
+        StageMath.Frame frame = StageFrame();
+        Rect his = StageMath.CornerCovers(right, StageMath.Corner(right, right ? StageMath.Mirrored(reference) : reference, frame), frame);
+
+        string over = null;
+        if (isShowingMedia && mediaIsFullFrame && mediaShownIsImage && mediaShownKind == MediaMotionMath.ShotKind.Article)
+            over = "an article capture — its text is under him";
+        else if (isShowingMedia && mediaIsFullFrame && mediaShownIsImage && mediaShownKind == MediaMotionMath.ShotKind.Post &&
+                 mediaDisplay != null && FrameShares(mediaDisplay.rectTransform, mediaCanvas != null ? mediaCanvas.transform as RectTransform : null, out Rect post) &&
+                 StageMath.BoxesOverlap(his, post))
+            over = "the X post";
+        else if (!handover && contentZoneController != null && contentZoneController.ActiveCard != null &&
+                 !contentZoneController.ActiveCardIsFeature && !contentZoneController.ActiveCard.IsHiding &&
+                 // (The card's ZONE, not the card: a card written on his beat is still sliding in from the side.)
+                 FrameShares(contentZoneController.ActiveCard.transform.parent as RectTransform,
+                             contentZoneController.contentZone != null ? contentZoneController.contentZone.parent as RectTransform : null, out Rect card) &&
+                 StageMath.BoxesOverlap(his, card))
+            over = $"the {contentZoneController.ActiveCardName} card";
+        if (over == null) return;
+
+        cornerTextWarnings++;
+        Debug.LogWarning($"[Stage] t={StageClock():F2}s {{Position:{corner}}} came up over {over}: a corner bust covers the lower " +
+                         $"{(right ? "right" : "left")} of the frame ({his.width:P0} × {his.height:P0}). Use it over a photo or a clip, " +
+                         "or use a peek or a lean here.");
+    }
+
+    // A UI rect as shares of the frame (x from the left, y from the bottom).
+    // canvas: the rect that IS the frame — the media canvas, which is also
+    // the card zones' parent.
+    static bool FrameShares(RectTransform rect, RectTransform canvas, out Rect shares)
+    {
+        shares = default;
+        if (rect == null || canvas == null) return false;
+        var f = new Vector3[4]; var r = new Vector3[4];
+        canvas.GetWorldCorners(f);
+        rect.GetWorldCorners(r);
+        Vector3 across = f[3] - f[0], up = f[1] - f[0];
+        float w = across.magnitude, h = up.magnitude;
+        if (w < 1e-4f || h < 1e-4f) return false;
+        across /= w; up /= h;
+        float xMin = float.MaxValue, xMax = float.MinValue, yMin = float.MaxValue, yMax = float.MinValue;
+        foreach (Vector3 c in r)
+        {
+            float x = Vector3.Dot(c - f[0], across) / w, y = Vector3.Dot(c - f[0], up) / h;
+            xMin = Mathf.Min(xMin, x); xMax = Mathf.Max(xMax, x);
+            yMin = Mathf.Min(yMin, y); yMax = Mathf.Max(yMax, y);
+        }
+        shares = Rect.MinMaxRect(xMin, yMin, xMax, yMax);
+        return true;
     }
 
     // The close stance's pose for this take's presenter and side zones. His
@@ -1124,6 +1201,9 @@ public partial class MediaPresentationSystem
 
         stageMoving = false;
         presenterGliding = false;
+        // (What is under a corner bust is judged once he stands there: a card
+        // or picture written on his beat is up by then.)
+        if (StageMath.IsCorner(target)) WarnIfCornerCoversText(target);
     }
 
     // Sets a leg up from the transform as it is now. Legs that start out of
@@ -1153,6 +1233,7 @@ public partial class MediaPresentationSystem
                 break;
 
             case StageLeg.DropFromPeek:
+            case StageLeg.DropFromCorner:
                 run.EdgeIsFrame = true;
                 run.Edge = frame.Bottom;
                 run.B = StageMath.BelowFrame(here, body, frame, presenterUniform);
@@ -1160,8 +1241,9 @@ public partial class MediaPresentationSystem
                 break;
 
             case StageLeg.RiseToPeek:
+            case StageLeg.RiseToCorner:
             {
-                StageMath.PeekPose pose = StageMath.Peek(target == CharacterPosition.PeekRight, body, frame);
+                StageMath.PeekPose pose = SmallPoseFor(target, body, frame);
                 run.Upright = UprightRotation();
                 SetPresenter(pose.Hidden, pose.Scale, peekSorting: true);
                 avatarParent.rotation = run.Upright;
@@ -1216,9 +1298,10 @@ public partial class MediaPresentationSystem
             }
 
             case StageLeg.ToPeek:
+            case StageLeg.ToCorner:
             {
-                // Back up into the peek he was dropping out of, from where he is.
-                StageMath.PeekPose pose = StageMath.Peek(target == CharacterPosition.PeekRight, body, frame);
+                // Back up into the peek (or the corner bust) he was dropping out of, from where he is.
+                StageMath.PeekPose pose = SmallPoseFor(target, body, frame);
                 SetPresenterLayer(true);
                 run.B = pose.Rest;
                 run.SizeB = pose.Scale;
@@ -1430,6 +1513,7 @@ public partial class MediaPresentationSystem
     {
         if (currentPosition == CharacterPosition.Off) return MugsOnScreen.Off;
         if (StageMath.IsLean(currentPosition)) return MugsOnScreen.Lean;
+        if (StageMath.IsCorner(currentPosition)) return MugsOnScreen.Corner;
         if (StageMath.IsPeek(currentPosition)) return MugsOnScreen.Peek;
         // In front of a card he is on screen even where that card would cover him. Black still does.
         if (handover) return IsBlackShowing ? MugsOnScreen.Covered : MugsOnScreen.Full;
@@ -1470,6 +1554,8 @@ public partial class MediaPresentationSystem
             OffCount = stageMeter.OffCount,
             PeekCount = stageMeter.PeekCount,
             LeanCount = stageMeter.LeanCount,
+            CornerCount = stageMeter.CornerCount,
+            CornerTextWarnings = cornerTextWarnings,
             EmptyStageWarnings = emptyStage != null ? emptyStage.Warnings : 0,
             LongestEmptySeconds = emptyStage != null ? emptyStage.LongestSeconds : 0f,
             IgnoredZooms = stageIgnoredZooms,
@@ -1635,6 +1721,7 @@ public partial class MediaPresentationSystem
         MediaMotionMath.ShotKind kind = isImage && mediaIsFullFrame && mediaMotion != MediaMotion.Scroll
             ? ShotKindOf(marker.mediaName) : MediaMotionMath.ShotKind.Photo;
         string shown = null;
+        mediaShownKind = kind;
 
         if (kind == MediaMotionMath.ShotKind.Post)
         {
@@ -1783,6 +1870,8 @@ public partial class MediaPresentationSystem
     // whose media pushes in at all, not after a plain ,Cut), and whether a
     // page goes down in page-down jumps. Set as each one is shown.
     private bool mediaShownCut;
+    // What kind of picture the full-frame media is (a photo, an article capture, an X post): a corner bust asks.
+    private MediaMotionMath.ShotKind mediaShownKind = MediaMotionMath.ShotKind.Photo;
     private bool mediaPushes;
     private bool mediaPagesDown;
 
@@ -1891,6 +1980,7 @@ public partial class MediaPresentationSystem
         mediaHandoverPending = false;
         mediaIsFullFrame = false;
         mediaMotion = MediaMotion.None;
+        mediaShownKind = MediaMotionMath.ShotKind.Photo;
         MediaDisplayShadow.CutoutShownWhole = null;
         SetMediaOutline(false);
         if (mediaDisplay == null) return;

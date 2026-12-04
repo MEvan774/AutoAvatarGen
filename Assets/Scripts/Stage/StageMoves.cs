@@ -199,6 +199,10 @@ namespace MugsTech.Stage
                 case StageLeg.ToFull: return ToFull(t);
                 case StageLeg.ToPeek: return ToPeek(t);
                 case StageLeg.ToLean: return ToPeek(t);
+                // The corner bust's legs are the peek's shapes, given their own time (he travels further).
+                case StageLeg.RiseToCorner: return Arrive(t, StageMath.CornerRiseSeconds, PeekAmount);
+                case StageLeg.DropFromCorner: return Depart(t, StageMath.CornerDropSeconds, PeekAmount, sideways: false);
+                case StageLeg.ToCorner: return ToPeek(t);
                 default: return Rest;
             }
         }

@@ -247,7 +247,7 @@ namespace MugsTech.Stage
         /// </summary>
         public static bool OnRight(CharacterPosition mugs) =>
             mugs == CharacterPosition.Left || mugs == CharacterPosition.PeekLeft || mugs == CharacterPosition.LeanLeft ||
-            mugs == CharacterPosition.CloseLeft;
+            mugs == CharacterPosition.CloseLeft || mugs == CharacterPosition.CornerLeft;
     }
 
     /// <summary>The {Pop:…} phrase's sizes and motion (px at 1080p; × frame height ÷ 1080). Pure.</summary>

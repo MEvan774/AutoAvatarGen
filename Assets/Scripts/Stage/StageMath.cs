@@ -43,6 +43,17 @@ namespace MugsTech.Stage
         /// <summary>The longest a (non-led) arrival at a full position takes: out of a peek or a lean, then the pop-up.</summary>
         public const float LongestArrivalSeconds = PeekDropSeconds + PopUpSeconds;
         /// <summary>
+        /// He comes up for a corner bust: the peek's rise, nearly twice as far
+        /// (to his belly, at a larger size) — so it takes as long as his
+        /// pop-up. The creator chose 0.65 / 0.50 on 2026-12-02 after the first
+        /// take: at the brief's 0.50 / 0.40 its fastest step was 106–142 px a
+        /// frame against the peek's 70 (measured per frame). Show a take
+        /// before shortening it.
+        /// </summary>
+        public const float CornerRiseSeconds = 0.65f;
+        /// <summary>…and drops back down again (the peek's drop, further).</summary>
+        public const float CornerDropSeconds = 0.50f;
+        /// <summary>
         /// {Position:Off,Cut} written with a picture or clip that fills the
         /// frame: he is not removed on the tag — he would vanish and leave the
         /// stage bare while it eases in — but once it has landed over him.
@@ -159,8 +170,16 @@ namespace MugsTech.Stage
         public static bool IsLean(CharacterPosition p) =>
             p == CharacterPosition.LeanLeft || p == CharacterPosition.LeanRight;
 
-        /// <summary>One of his two small appearances — a peek or a lean: for one short line, over what has the frame.</summary>
-        public static bool IsSmall(CharacterPosition p) => IsPeek(p) || IsLean(p);
+        /// <summary>A corner bust: from the belly up at a bottom corner, in front of the picture.</summary>
+        public static bool IsCorner(CharacterPosition p) =>
+            p == CharacterPosition.CornerLeft || p == CharacterPosition.CornerRight;
+
+        /// <summary>One of his small appearances — a peek, a lean or a corner bust: over what has the frame, the stage staying wide.</summary>
+        public static bool IsSmall(CharacterPosition p) => IsPeek(p) || IsLean(p) || IsCorner(p);
+
+        /// <summary>A small appearance at the frame's RIGHT side (he faces left, into the frame).</summary>
+        public static bool IsAtRight(CharacterPosition p) =>
+            p == CharacterPosition.PeekRight || p == CharacterPosition.LeanRight || p == CharacterPosition.CornerRight;
 
         /// <summary>The stage is wide while he is off, only peeking or only leaning in.</summary>
         public static bool IsWide(CharacterPosition p) => p == CharacterPosition.Off || IsSmall(p);
@@ -244,6 +263,8 @@ namespace MugsTech.Stage
                 case "closeleft": position = CharacterPosition.CloseLeft; return true;
                 case "closeright": position = CharacterPosition.CloseRight; return true;
                 case "closecenter": position = CharacterPosition.CloseCenter; return true;
+                case "cornerleft": position = CharacterPosition.CornerLeft; return true;
+                case "cornerright": position = CharacterPosition.CornerRight; return true;
                 default: position = CharacterPosition.Center; return false;
             }
         }
@@ -273,16 +294,19 @@ namespace MugsTech.Stage
             if (from == CharacterPosition.Off)
             {
                 if (IsPeek(target)) legs.Add(inView ? StageLeg.ToPeek : StageLeg.RiseToPeek);
+                else if (IsCorner(target)) legs.Add(inView ? StageLeg.ToCorner : StageLeg.RiseToCorner);
                 else if (IsLean(target)) legs.Add(inView ? StageLeg.ToLean : StageLeg.LeanIn);
                 else legs.Add(inView ? StageLeg.ToFull : StageLeg.PopUp);
                 return legs;
             }
 
-            // Out, then in: between any two of a full position, a peek and a lean.
-            legs.Add(IsPeek(from) ? StageLeg.DropFromPeek : IsLean(from) ? StageLeg.LeanOut : StageLeg.SlideOut);
+            // Out, then in: between any two of a full position, a peek, a corner bust and a lean.
+            legs.Add(IsPeek(from) ? StageLeg.DropFromPeek : IsCorner(from) ? StageLeg.DropFromCorner
+                   : IsLean(from) ? StageLeg.LeanOut : StageLeg.SlideOut);
 
             if (target == CharacterPosition.Off) legs.Add(StageLeg.Park);
             else if (IsPeek(target)) legs.Add(StageLeg.RiseToPeek);
+            else if (IsCorner(target)) legs.Add(StageLeg.RiseToCorner);
             else if (IsLean(target)) legs.Add(StageLeg.LeanIn);
             else legs.Add(StageLeg.PopUp);
             return legs;
@@ -290,7 +314,7 @@ namespace MugsTech.Stage
 
         /// <summary>A leg that takes him out of sight: the slide-out, the peek's drop, the lean-out.</summary>
         public static bool IsLeaving(StageLeg leg) =>
-            leg == StageLeg.SlideOut || leg == StageLeg.DropFromPeek || leg == StageLeg.LeanOut;
+            leg == StageLeg.SlideOut || leg == StageLeg.DropFromPeek || leg == StageLeg.LeanOut || leg == StageLeg.DropFromCorner;
 
         /// <summary>
         /// What a move is made of when its tag arrives while he is still on
@@ -312,13 +336,15 @@ namespace MugsTech.Stage
             finishLeaving = false;
             if (inView && target == leaving && target != CharacterPosition.Off)
             {
-                legs.Add(IsPeek(target) ? StageLeg.ToPeek : IsLean(target) ? StageLeg.ToLean : StageLeg.ToFull);
+                legs.Add(IsPeek(target) ? StageLeg.ToPeek : IsCorner(target) ? StageLeg.ToCorner
+                       : IsLean(target) ? StageLeg.ToLean : StageLeg.ToFull);
                 return legs;
             }
 
             finishLeaving = inView;
             if (target == CharacterPosition.Off) legs.Add(StageLeg.Park);
             else if (IsPeek(target)) legs.Add(StageLeg.RiseToPeek);
+            else if (IsCorner(target)) legs.Add(StageLeg.RiseToCorner);
             else if (IsLean(target)) legs.Add(StageLeg.LeanIn);
             else legs.Add(StageLeg.PopUp);
             return legs;
@@ -337,6 +363,9 @@ namespace MugsTech.Stage
                 case StageLeg.LeanIn: return LeanInSeconds;
                 case StageLeg.LeanOut: return LeanOutSeconds;
                 case StageLeg.ToLean: return ToPeekSeconds;
+                case StageLeg.RiseToCorner: return CornerRiseSeconds;
+                case StageLeg.DropFromCorner: return CornerDropSeconds;
+                case StageLeg.ToCorner: return ToPeekSeconds;
                 default: return 0f;
             }
         }
@@ -425,11 +454,13 @@ namespace MugsTech.Stage
                 case CharacterPosition.PeekLeft:
                 case CharacterPosition.LeanLeft:
                 case CharacterPosition.CloseLeft:
+                case CharacterPosition.CornerLeft:
                     return new Vector2(at.x - ((centre.x + halfW) - frame.Left) - OffMargin, at.y);
                 case CharacterPosition.Right:
                 case CharacterPosition.PeekRight:
                 case CharacterPosition.LeanRight:
                 case CharacterPosition.CloseRight:
+                case CharacterPosition.CornerRight:
                     return new Vector2(at.x + (frame.Right - (centre.x - halfW)) + OffMargin, at.y);
                 default:
                     return new Vector2(at.x, at.y - ((centre.y + halfH) - frame.Bottom) - OffMargin);
@@ -444,11 +475,13 @@ namespace MugsTech.Stage
                 case CharacterPosition.Left:
                 case CharacterPosition.PeekLeft:
                 case CharacterPosition.LeanLeft:
-                case CharacterPosition.CloseLeft: return slideOutTarget + Vector2.left * ParkDistance;
+                case CharacterPosition.CloseLeft:
+                case CharacterPosition.CornerLeft: return slideOutTarget + Vector2.left * ParkDistance;
                 case CharacterPosition.Right:
                 case CharacterPosition.PeekRight:
                 case CharacterPosition.LeanRight:
-                case CharacterPosition.CloseRight: return slideOutTarget + Vector2.right * ParkDistance;
+                case CharacterPosition.CloseRight:
+                case CharacterPosition.CornerRight: return slideOutTarget + Vector2.right * ParkDistance;
                 default: return slideOutTarget + Vector2.down * ParkDistance;
             }
         }
@@ -522,6 +555,79 @@ namespace MugsTech.Stage
                 VisibleWidth = w,
                 VisibleHeight = visible,
             };
+        }
+
+        // ---- The corner bust ----------------------------------------------------------
+        // {Position:CornerLeft} / {Position:CornerRight}: a larger small
+        // appearance — he stands in front of the picture from the belly up, so
+        // the emotions made with his hands read while the evidence has the
+        // frame. The creator picked the pose from a sheet of stills on
+        // 2026-12-02 (26 % / 30 % / 34 % of the frame's width with his whole
+        // outline in the frame, and 1.3× with his tail out): 1.3×, tail out.
+        // Show a sheet before changing these.
+
+        /// <summary>He is at most this much larger than at a full position…</summary>
+        public const float CornerMaxScale = 1.3f;
+        /// <summary>…and what shows of him is at most this share of the frame's width (his tail, outside the edge, does not count)…</summary>
+        public const float CornerMaxWidthOfFrame = 0.30f;
+        /// <summary>…and of its height.</summary>
+        public const float CornerMaxHeightOfFrame = 0.52f;
+        /// <summary>From the belly up: this share of his outline, from the top.</summary>
+        public const float CornerSpriteShare = 0.72f;
+        /// <summary>This share of his outline's width — his tail — is outside the frame's side edge, as at the close stances.</summary>
+        public const float CornerOutsideShare = 0.34f;
+
+        /// <summary>
+        /// The corner bust at the lower-left or lower-right corner.
+        /// <paramref name="body"/> is his outline AS HE FACES THE CENTRE (to
+        /// the right at the left corner), at scale 1: his back — the tail — is
+        /// at the frame's side edge, <see cref="CornerOutsideShare"/> of his
+        /// width beyond it. <see cref="CornerMaxScale"/>, scaled down if what
+        /// shows would be wider than <see cref="CornerMaxWidthOfFrame"/>; the
+        /// top <see cref="CornerSpriteShare"/> of him above the bottom edge,
+        /// never more than <see cref="CornerMaxHeightOfFrame"/> of the frame.
+        /// </summary>
+        public static PeekPose Corner(bool right, Body body, Frame frame)
+        {
+            float inShare = 1f - CornerOutsideShare;
+            float scale = CornerMaxScale;
+            if (body.Size.x > 0f)
+                scale = Mathf.Min(scale, CornerMaxWidthOfFrame * frame.Width / (inShare * body.Size.x));
+            float w = body.Size.x * scale, h = body.Size.y * scale;
+            float visible = Mathf.Min(CornerSpriteShare * h, CornerMaxHeightOfFrame * frame.Height);
+
+            float centreX = right ? frame.Right + CornerOutsideShare * w - w * 0.5f
+                                  : frame.Left - CornerOutsideShare * w + w * 0.5f;
+            float topY = frame.Bottom + visible;
+            var rest = new Vector2(centreX - body.CentreOffset.x * scale,
+                                   topY - (body.CentreOffset.y + body.Size.y * 0.5f) * scale);
+            return new PeekPose
+            {
+                Rest = rest,
+                Hidden = new Vector2(rest.x, rest.y - visible - OffMargin),
+                Scale = scale,
+                VisibleWidth = inShare * w,
+                VisibleHeight = visible,
+            };
+        }
+
+        /// <summary>
+        /// What a corner bust covers, as shares of the frame (x from the left,
+        /// y from the bottom): the box of what shows of him.
+        /// </summary>
+        public static Rect CornerCovers(bool right, PeekPose pose, Frame frame)
+        {
+            float w = frame.Width > 0f ? pose.VisibleWidth / frame.Width : 0f;
+            float h = frame.Height > 0f ? pose.VisibleHeight / frame.Height : 0f;
+            return new Rect(right ? 1f - w : 0f, 0f, w, h);
+        }
+
+        /// <summary>True when two boxes (shares of the frame) share more than a sliver of area.</summary>
+        public static bool BoxesOverlap(Rect a, Rect b)
+        {
+            float w = Mathf.Min(a.xMax, b.xMax) - Mathf.Max(a.xMin, b.xMin);
+            float h = Mathf.Min(a.yMax, b.yMax) - Mathf.Max(a.yMin, b.yMin);
+            return w > 0.005f && h > 0.005f;
         }
 
         // ---- The close stance ---------------------------------------------------------
@@ -792,6 +898,9 @@ namespace MugsTech.Stage
         LeanIn,         // head and one shoulder in over a side edge
         LeanOut,        // from a lean: back out through that edge
         ToLean,         // …back into a lean
+        RiseToCorner,   // up to his belly at a bottom corner (the peek's rise, further)
+        DropFromCorner, // from a corner bust: back down
+        ToCorner,       // still dropping out of a corner bust, in view: back up into it
     }
 
     /// <summary>What the frame shows of Mugs at one moment.</summary>
@@ -800,6 +909,7 @@ namespace MugsTech.Stage
         Full,      // at Left, Right or Center, in view
         Peek,      // only his head over the bottom edge
         Lean,      // his head and one shoulder over a side edge (counted with the peek share)
+        Corner,    // from the belly up at a bottom corner (counted with the peek share)
         Off,       // gone
         Covered,   // at a full position, but behind something opaque edge to edge ({Black}, a big headline, a clipping)
     }
@@ -821,6 +931,8 @@ namespace MugsTech.Stage
         public int PeekCount { get; private set; }
         /// <summary>Times he leaned in over a side edge (their seconds are in <see cref="PeekSeconds"/>).</summary>
         public int LeanCount { get; private set; }
+        /// <summary>Times he came up as a corner bust (their seconds are in <see cref="PeekSeconds"/>).</summary>
+        public int CornerCount { get; private set; }
         /// <summary>Times he cut to a close stance, and the seconds he stood there in view (those are in <see cref="FullSeconds"/> too).</summary>
         public int CloseCount { get; private set; }
         public float CloseSeconds { get; private set; }
@@ -845,6 +957,7 @@ namespace MugsTech.Stage
                 if (state == MugsOnScreen.Off && (!any || last != MugsOnScreen.Off)) OffCount++;
                 if (state == MugsOnScreen.Peek && (!any || last != MugsOnScreen.Peek)) PeekCount++;
                 if (state == MugsOnScreen.Lean && (!any || last != MugsOnScreen.Lean)) LeanCount++;
+                if (state == MugsOnScreen.Corner && (!any || last != MugsOnScreen.Corner)) CornerCount++;
             }
             any = true;
             last = state;
@@ -854,6 +967,7 @@ namespace MugsTech.Stage
                 case MugsOnScreen.Full: FullSeconds += dt; break;
                 case MugsOnScreen.Peek: PeekSeconds += dt; break;
                 case MugsOnScreen.Lean: PeekSeconds += dt; break;   // a lean is a small appearance, like a peek
+                case MugsOnScreen.Corner: PeekSeconds += dt; break; // …and so is a corner bust
                 case MugsOnScreen.Off: OffSeconds += dt; break;
                 default: CoveredSeconds += dt; break;
             }
@@ -870,7 +984,7 @@ namespace MugsTech.Stage
             CultureInfo inv = CultureInfo.InvariantCulture;
             string s = "[Stage] Mugs on screen " + (OnScreenShare * 100f).ToString("F1", inv) + " % of " +
                        Total.ToString("F1", inv) + " s (off " + OffCount + (OffCount == 1 ? " time" : " times");
-            if (PeekSeconds > 0f || PeekCount > 0 || LeanCount > 0)
+            if (PeekSeconds > 0f || PeekCount > 0 || LeanCount > 0 || CornerCount > 0)
                 s += ", peek " + (PeekShare * 100f).ToString("F1", inv) + " %";
             if (CoveredSeconds > 0f)
                 s += ", behind a full-frame cover " + (CoveredSeconds / Mathf.Max(Total, 1e-6f) * 100f).ToString("F1", inv) + " %";
@@ -958,6 +1072,10 @@ namespace MugsTech.Stage
         public float Seconds;
         public float OnScreenShare, PeekShare, OffShare, CoveredShare;
         public int OffCount, PeekCount, LeanCount, EmptyStageWarnings, IgnoredZooms;
+        /// <summary>Corner busts ({Position:CornerLeft/CornerRight}): how many times he came up as one (their time is in the peek share).</summary>
+        public int CornerCount;
+        /// <summary>…and how many of them came up over text (an article capture, an X post, a wide card).</summary>
+        public int CornerTextWarnings;
         public float LongestEmptySeconds;
         public bool OpenedWithoutMugs;
         /// <summary>"glide" or "dash": the main menu's Side move for this take.</summary>
