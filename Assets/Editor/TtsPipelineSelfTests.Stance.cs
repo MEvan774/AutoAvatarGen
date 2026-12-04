@@ -15,6 +15,8 @@ using UnityEngine;
 //                                                   1.8×, alone, a little left of the middle
 //   {Position:CornerLeft} / {Position:CornerRight} the corner bust: a larger small appearance,
 //                                                   from the belly up, in front of the picture
+//   {Position:Close…,Over}                         a close stance in front of what has the frame;
+//                                                   the side ones lean 6° into it
 //
 // A stance is a place and a size for the sprites he has; it is always cut to.
 // The pose is pure (StageMath.Close); the rig tests need the engine.
@@ -32,12 +34,14 @@ public static partial class TtsPipelineSelfTests
         Stance_CornerWordsAndRules(log);
         Stance_CornerPoseLimits(log);
         Stance_CornerPlans(log);
+        Stance_OverTilt(log);
 
         try
         {
             Stance_CloseOnTheRig_Engine(log);
             Stance_SoloOnTheRig_Engine(log);
             Stance_CornerOnTheRig_Engine(log);
+            Stance_CloseOverOnTheRig_Engine(log);
         }
         catch (Exception e)
         {
@@ -930,6 +934,179 @@ public static partial class TtsPipelineSelfTests
             log.AreEqual(before + 1, rig.Get<int>("cornerTextWarnings"), "corner rig: …counted for the render report");
             log.IsTrue(cz.ActiveCard != null && !cz.ActiveCard.IsHiding && cz.IsStageWide, "corner rig: …and the card stays as it is (the stage is still wide)");
             cz.ClearForTransition();
+        }
+        finally
+        {
+            VisualsRuntimeApplier.CardFontOverride = savedFont;
+            UnityEngine.Object.DestroyImmediate(rig.Root);
+            UnityEngine.Object.DestroyImmediate(zoneRoot);
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // The close stance in front: {Position:Close…,Over}
+    // -----------------------------------------------------------------------
+
+    static void Stance_OverTilt(Log log)
+    {
+        StageMath.Frame frame = TestFrame;
+        log.Near(6f, StageMath.CloseOverTilt, 1e-6f, "over tilt: a side close stance leans 6° into the frame (the creator's pick; the brief started at 8°)");
+
+        foreach (bool right in new[] { false, true })
+        {
+            string side = right ? "right" : "left";
+            StageMath.Body facing = right ? StageMath.Mirrored(MeasuredBody) : MeasuredBody;
+            StageMath.ClosePose upright = StageMath.Close(right, facing, frame);
+            StageMath.ClosePose tilted = StageMath.CloseTilted(upright, right, facing, frame);
+
+            log.Near(right ? StageMath.CloseOverTilt : -StageMath.CloseOverTilt, tilted.Tilt, 1e-6f, $"over tilt ({side}): his head leans towards the middle of the frame");
+            log.Near(upright.Scale, tilted.Scale, 1e-6f, $"over tilt ({side}): the same size as the plain close stance");
+            log.Near(0f, upright.Tilt, 1e-6f, $"over tilt ({side}): (which is upright)");
+
+            // He turns about the point where the middle of his outline crosses the frame's bottom edge:
+            // that point of him is where it was.
+            var pivot = new Vector2(upright.Rest.x + facing.CentreOffset.x * upright.Scale, frame.Bottom);
+            Vector2 inHim = pivot - upright.Rest;   // the pivot, measured from the transform, before the turn
+            float rad = tilted.Tilt * Mathf.Deg2Rad;
+            var turned = new Vector2(inHim.x * Mathf.Cos(rad) - inHim.y * Mathf.Sin(rad), inHim.x * Mathf.Sin(rad) + inHim.y * Mathf.Cos(rad));
+            log.IsTrue((tilted.Rest + turned - pivot).magnitude < 1e-4f, $"over tilt ({side}): what is at the frame's bottom edge stays put — his head comes in, his body does not slide");
+
+            // His head (the top of his outline, above its middle) has moved into the frame, by about a tenth of his height.
+            Vector2 Top(StageMath.ClosePose pose)
+            {
+                var local = new Vector2(facing.CentreOffset.x, facing.CentreOffset.y + facing.Size.y * 0.5f) * pose.Scale;
+                float r = pose.Tilt * Mathf.Deg2Rad;
+                return pose.Rest + new Vector2(local.x * Mathf.Cos(r) - local.y * Mathf.Sin(r), local.x * Mathf.Sin(r) + local.y * Mathf.Cos(r));
+            }
+            float moved = (Top(tilted).x - Top(upright).x) * (right ? -1f : 1f);
+            log.IsTrue(moved > 0.5f && moved < 1.2f, $"over tilt ({side}): the top of his head is {moved:F2} units further into the frame");
+
+            StageMath.ClosePose none = StageMath.CloseTilted(upright, right, facing, frame, 0f);
+            log.IsTrue((none.Rest - upright.Rest).magnitude < 1e-6f && none.Tilt == 0f, $"over tilt ({side}): 0° is the plain pose");
+        }
+    }
+
+    static void Stance_CloseOverOnTheRig_Engine(Log log)
+    {
+        TMPro.TMP_FontAsset savedFont = VisualsRuntimeApplier.CardFontOverride;
+        VisualsRuntimeApplier.CardFontOverride = null;
+        StageRig rig = BuildStageRig();
+        ContentZoneController cz = BuildStageZone(out GameObject zoneRoot, out RectTransform sideZone);
+        try
+        {
+            StageMath.Frame frame = TestFrame;
+            StageMath.Body body = StageMath.DefaultBody;
+            cz.mediaPresentationSystem = rig.Mps;
+            rig.Mps.contentZoneController = cz;
+            rig.Mps.mediaCanvas = zoneRoot.GetComponent<Canvas>();   // where the dim is built
+            CharacterPosition L = CharacterPosition.Left, C = CharacterPosition.Center, Off = CharacterPosition.Off, PR = CharacterPosition.PeekRight,
+                              CL = CharacterPosition.CloseLeft, CR = CharacterPosition.CloseRight, CC = CharacterPosition.CloseCenter;
+            cz.TryGetOppositeZoneNear(out float near);
+
+            ContentCardEvent Versus() => new ContentCardEvent
+            {
+                cardType = ContentCardType.Versus, triggerTime = 2f, duration = 0f,
+                fields = new[] { "Apple's rule for apps", "Removed.", "Apple's own stores", "A 40% target" },
+                primaryText = "Removed.", secondaryText = "A 40% target",
+            };
+            void Reset()
+            {
+                rig.Call("FinishHandover", "(test reset)", true);
+                cz.ClearForTransition();
+                rig.Set("currentPosition", C);
+                rig.Call("MoveToPosition", Off, (bool?)true);
+            }
+            bool Upright() => Quaternion.Angle(rig.Presenter.rotation, Quaternion.identity) < 1e-3f;
+            StageMath.ClosePose leftUp = StageMath.Close(false, body, frame, near), rightUp = StageMath.Close(true, body, frame, near);
+            StageMath.ClosePose left = StageMath.CloseTilted(leftUp, false, body, frame), right = StageMath.CloseTilted(rightUp, true, body, frame);
+
+            // From off stage, in front of a full-screen card: there on the frame, leaning in, the dim up.
+            Reset();
+            cz.ShowCard(Versus());
+            ContentCard versus = cz.ActiveCard;
+            int handovers = rig.Get<int>("handoverCount");
+            List<string> warnings = WarningsFrom(() => rig.Call("MoveToPositionOver", CL, (bool?)null));
+            log.IsTrue(rig.Mps.IsHandover && rig.Mps.CurrentPosition == CL, "close over: {Position:CloseLeft,Over} with a Versus up — he is in front of it");
+            log.AreEqual(0, warnings.Count, "close over: …with no warning");
+            log.IsTrue(!rig.Mps.IsPresenterMoving && !rig.Mps.IsPresenterGliding, "close over: …on the tag's frame: no pop-up, nothing travels");
+            log.IsTrue(((Vector2)rig.Presenter.position - left.Rest).magnitude < 1e-4f && Mathf.Abs(rig.Presenter.localScale.x - left.Scale) < 1e-5f,
+                "close over: …in the close stance's pose, at 1.6×");
+            log.Near(-StageMath.CloseOverTilt, LeanOf(rig.Presenter), 1e-3f, "close over: …leaning 6° into the frame");
+            log.AreEqual((int?)StageMath.OverSortingOrder, rig.Mps.PresenterOrderNow, "close over: …drawn at the handover's order (above the full-screen cards)");
+            log.IsTrue(rig.Mps.HandoverDimSheet != null && rig.Mps.HandoverDimSheet.IsShowing, "close over: …and what is under him is dimmed on that same frame");
+            log.IsTrue(cz.ActiveCard == versus && versus != null && !versus.IsHiding, "close over: the Versus is the same card, not hidden");
+            log.AreEqual(handovers + 1, rig.Get<int>("handoverCount"), "close over: it is counted as a handover (stage.handovers; its seconds are overSeconds)");
+            log.IsTrue((bool)rig.Call("StageIgnoresZoom", ZoomType.In), "close over: a zoom is ignored meanwhile");
+
+            // Every way out of the tilted rest ends upright.
+            rig.Call("MoveToPosition", L, (bool?)null);
+            log.IsTrue(rig.Mps.CurrentPosition == L && Upright() && (rig.Presenter.position - rig.Left.position).magnitude < 1e-4f && rig.Presenter.localScale == Vector3.one,
+                "close over: {Position:Left} — a cut to his mark, upright, his own size");
+            log.IsTrue(!rig.Mps.IsHandover, "close over: …and the handover is over (his move follows the normal rules)");
+
+            Reset();
+            cz.ShowCard(Versus());
+            rig.Call("MoveToPositionOver", CR, (bool?)null);
+            log.IsTrue(((Vector2)rig.Presenter.position - right.Rest).magnitude < 1e-4f, "close over: {Position:CloseRight,Over} — the pose at the right");
+            log.Near(StageMath.CloseOverTilt, LeanOf(rig.Presenter), 1e-3f, "close over: …leaning the other way: into the frame");
+            rig.Call("MoveToPosition", Off, (bool?)true);
+            log.IsTrue(rig.Mps.IsPresenterOff && Upright() && !rig.Mps.IsHandover, "close over: {Position:Off,Cut} — gone, upright again, and what was under him carries on");
+            log.IsTrue(cz.ActiveCard != null && !cz.ActiveCard.IsHiding, "close over: (the card is still up)");
+
+            Reset();
+            cz.ShowCard(Versus());
+            rig.Call("MoveToPositionOver", CL, (bool?)null);
+            rig.Call("MoveToPosition", PR, (bool?)true);
+            log.IsTrue(rig.Mps.CurrentPosition == PR && Upright(), "close over: a cut to a peek — upright");
+
+            Reset();
+            cz.ShowCard(Versus());
+            rig.Call("MoveToPositionOver", CL, (bool?)null);
+            rig.Call("MoveToPosition", CC, (bool?)null);
+            log.IsTrue(rig.Mps.CurrentPosition == CC && Upright(), "close over: a cut to the solo close-up — upright");
+
+            // Sliding out: the tilt goes out with him (as a lean's does), then he is parked upright.
+            Reset();
+            cz.ShowCard(Versus());
+            rig.Call("MoveToPositionOver", CL, (bool?)null);
+            Vector3 pos = rig.Presenter.position;
+            var args = new object[] { CL, Off, null, null };
+            var legs = (List<StageLeg>)rig.Call("PlanStageMove", args);
+            log.AreEqual("SlideOut,Park", Legs(legs), "close over: {Position:Off} slides him out");
+            object slide = BeginLeg(rig, legs[0], Off, (CharacterPosition)args[2]);
+            PoseLeg(rig, slide, 0f);
+            log.IsTrue((rig.Presenter.position - pos).magnitude < 1e-4f, "close over: the slide-out's first frame is where he stands");
+            log.Near(-StageMath.CloseOverTilt, LeanOf(rig.Presenter), 1e-2f, "close over: …as he leans");
+            PoseLeg(rig, slide, StageMath.SlideOutSeconds);
+            log.Near(-StageMath.CloseOverTilt, LeanOf(rig.Presenter), 1e-2f, "close over: he keeps the lean all the way out (it is not snapped away in view)");
+            rig.Call("EndStageShape");
+            log.IsTrue(Upright(), "close over: …and once the move is over (or cut short) he is upright");
+            rig.Call("PlacePresenter", Off, CL);
+            log.IsTrue(Upright() && rig.Get<float>("closeRestTilt") == 0f, "close over: parked off stage he is upright, with no tilt left to carry");
+
+            // The solo close-up in front: upright, dimmed, Center's rule for anything new.
+            Reset();
+            cz.ShowCard(Versus());
+            rig.Call("MoveToPositionOver", CC, (bool?)null);
+            log.IsTrue(rig.Mps.IsHandover && rig.Mps.CurrentPosition == CC && Upright(), "close over: {Position:CloseCenter,Over} — in front of it, upright (only the side stances lean)");
+            log.IsTrue(rig.Mps.HandoverDimSheet != null && rig.Mps.HandoverDimSheet.IsShowing && ZoneField<bool>(cz, "isPaused"),
+                "close over: …dimmed under him, and for anything new the zone follows Center's rule");
+
+            // Refused from a full position, as a handover always is: he cuts to the plain close stance.
+            Reset();
+            rig.Call("MoveToPosition", L, (bool?)true);
+            cz.ShowCard(Versus());
+            warnings = WarningsFrom(() => rig.Call("MoveToPositionOver", CL, (bool?)null));
+            log.IsTrue(!rig.Mps.IsHandover && rig.Mps.CurrentPosition == CL && Upright() && ((Vector2)rig.Presenter.position - leftUp.Rest).magnitude < 1e-4f,
+                "close over: from Left, {Position:CloseLeft,Over} is not a handover — he cuts to the plain close stance, upright");
+            log.IsTrue(warnings.Count == 1 && warnings[0].Contains("already on stage"), $"close over: …with one warning ({(warnings.Count > 0 ? warnings[0] : "none")})");
+            log.IsTrue(rig.Mps.PresenterOrderNow == null, "close over: …at his own sorting order");
+
+            // …and with nothing on the frame.
+            Reset();
+            warnings = WarningsFrom(() => rig.Call("MoveToPositionOver", CR, (bool?)null));
+            log.IsTrue(!rig.Mps.IsHandover && rig.Mps.CurrentPosition == CR && Upright(), "close over: with nothing on the frame, ,Over does nothing: the plain close stance");
+            log.IsTrue(warnings.Count == 1 && warnings[0].Contains("nothing has the frame"), "close over: …with one warning");
         }
         finally
         {

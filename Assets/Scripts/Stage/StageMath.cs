@@ -674,6 +674,38 @@ namespace MugsTech.Stage
             public float Gap;           // from his inner edge to the opposite zone, in world units
             public bool ScaledDown;     // the scale came down to keep the gap
             public bool TooSmall;       // …below CloseMinScale: not worth the cut
+            public float Tilt;          // degrees, counter-clockwise; 0 except in front of what has the frame (CloseTilted)
+        }
+
+        /// <summary>
+        /// How far a side close stance leans INTO the frame when he stands in
+        /// front of what has it ({Position:CloseLeft,Over} / CloseRight,Over),
+        /// in degrees. The creator picked 6° from a sheet of stills on
+        /// 2026-12-02 (0° / 6° / 10° over the full-frame image and the wide
+        /// Quote; the brief's starting value was 8°): at 10° his tail swings
+        /// into the corner and he covers more of a card's text.
+        /// </summary>
+        public const float CloseOverTilt = 6f;
+
+        /// <summary>
+        /// <paramref name="upright"/> leaning into the frame by
+        /// <paramref name="tiltDegrees"/>: turned about the point where the
+        /// middle of his outline crosses the frame's bottom edge, so what is
+        /// at the edge stays put and his head comes in. <paramref name="body"/>
+        /// as for <see cref="Close"/> (as he faces). The moved transform is
+        /// turned about its own origin, so <see cref="ClosePose.Rest"/> moves
+        /// to make that the pivot.
+        /// </summary>
+        public static ClosePose CloseTilted(ClosePose upright, bool right, Body body, Frame frame, float tiltDegrees = CloseOverTilt)
+        {
+            float tilt = (right ? 1f : -1f) * tiltDegrees;   // his head towards the middle: + (counter-clockwise) from the right
+            var pivot = new Vector2(upright.Rest.x + body.CentreOffset.x * upright.Scale, frame.Bottom);
+            float rad = tilt * Mathf.Deg2Rad, cos = Mathf.Cos(rad), sin = Mathf.Sin(rad);
+            Vector2 arm = upright.Rest - pivot;
+            ClosePose pose = upright;
+            pose.Rest = pivot + new Vector2(arm.x * cos - arm.y * sin, arm.x * sin + arm.y * cos);
+            pose.Tilt = tilt;
+            return pose;
         }
 
         /// <summary>

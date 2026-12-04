@@ -358,6 +358,7 @@ public partial class MediaPresentationSystem
         stageShortenedLeads = 0;
         closeScaleWarned = false;
         closeSoloScaleWarned = false;
+        closeRestTilt = 0f;
         cornerTextWarnings = 0;
         handover = false;
         handoverTail = false;
@@ -477,14 +478,6 @@ public partial class MediaPresentationSystem
             Debug.Log($"[Stage] t={t:F2}s {{Position:{target},Smooth}} — " +
                       (StageMath.IsClose(target) ? "a close stance is a change of shot" : "leaving a close stance for a full position is a change of shot") +
                       ": read as \",Cut\".");
-        // ",Over" on a close stance is not a form (yet): he cuts there as he would without it.
-        if (over && StageMath.IsClose(target))
-        {
-            Debug.LogWarning($"[Stage] t={t:F2}s {{Position:{target},Over}} — \",Over\" is not read on a close stance; " +
-                             "he cuts there as he would without it.");
-            over = false;
-        }
-
         // A led arrival that is told to leave again before its tag's time: the
         // stage never changed for it, so there is nothing to change back.
         bool stageStillWide = false;
@@ -507,9 +500,12 @@ public partial class MediaPresentationSystem
         bool handOver = false;
         if (over)
         {
-            handOver = StageMath.CanHandOver(from, WhatHasTheFrame(out under), handover);
+            bool somethingHasTheFrame = WhatHasTheFrame(out under);
+            handOver = StageMath.CanHandOver(from, somethingHasTheFrame, handover);
             if (!handOver)
-                Debug.LogWarning($"[Stage] t={t:F2}s {{Position:{target},Over}} — nothing has the frame for him to come up in front of; " +
+                Debug.LogWarning($"[Stage] t={t:F2}s {{Position:{target},Over}} — " +
+                                 (somethingHasTheFrame ? $"he is already on stage at {from}, not away from {under}; "
+                                                       : "nothing has the frame for him to come up in front of; ") +
                                  "he moves as he would without \",Over\".");
         }
         // A move without ",Over" while he stands in front of something: to Off
@@ -571,7 +567,7 @@ public partial class MediaPresentationSystem
         if (contentZoneController != null)
         {
             if (handOver)
-                contentZoneController.BeginHandover(centred: target == CharacterPosition.Center, wide: nowWide);
+                contentZoneController.BeginHandover(centred: StageMath.HidesSideCards(target), wide: nowWide);
             else if (leavesItUp)
                 contentZoneController.LeaveHandover(wide: true);
             else if (!led)
@@ -621,13 +617,15 @@ public partial class MediaPresentationSystem
             // (or snaps to its side) on this beat, and he is in FRONT of it
             // until it has — as his pop-up is. At his own order he would
             // stand behind a wide card for the frames it takes to fade.
-            if (StageMath.IsClose(target) && wasWide && contentZoneController != null && contentZoneController.IsCardActive)
+            if (StageMath.IsClose(target) && !handOver && wasWide && contentZoneController != null && contentZoneController.IsCardActive)
             {
                 frontHeld = true;
                 frontHeldUntil = t + StageMath.CardGlideSeconds + 0.05f;
                 SetPresenterLayer(true);
             }
             if (StageMath.IsCorner(target)) WarnIfCornerCoversText(target);
+            // In front of what has the frame, a side close stance leans into it.
+            if (handOver && StageMath.IsClose(target) && target != CharacterPosition.CloseCenter) LeanCloseStanceIn(target);
             // A change of shot between two places he stands at (Left → CloseLeft,
             // CloseRight → Right, …) sounds like the cut to that side always
             // has: the position's own tag sound. (From off stage a cut is
@@ -912,6 +910,7 @@ public partial class MediaPresentationSystem
     {
         StageMath.Frame frame = StageFrame();
         StageMath.Body body = PresenterBody();
+        closeRestTilt = 0f;   // (every branch below sets him upright, or at a lean's own tilt)
 
         if (target == CharacterPosition.Off)
         {
@@ -1051,6 +1050,28 @@ public partial class MediaPresentationSystem
         return pose;
     }
     private bool closeScaleWarned;
+
+    // The tilt he RESTS at in a close stance in front of what has the frame
+    // (StageMath.CloseOverTilt, signed), 0 everywhere else. Like the lean's,
+    // it is a rest that is not upright: every way out sets him upright
+    // (PlacePresenter, Park and each arriving leg do), and a slide-out that
+    // starts from it carries it out of the frame instead of snapping it away.
+    private float closeRestTilt;
+
+    // {Position:CloseLeft,Over} / {Position:CloseRight,Over}: the close
+    // stance, leaning into the frame. Called right after PlacePresenter has
+    // put him in the upright pose.
+    void LeanCloseStanceIn(CharacterPosition target)
+    {
+        if (avatarParent == null) return;
+        bool right = target == CharacterPosition.CloseRight;
+        StageMath.Body reference = ReferenceBody();
+        StageMath.Body facing = right ? StageMath.Mirrored(reference) : reference;
+        StageMath.ClosePose pose = StageMath.CloseTilted(ClosePoseFor(right), right, facing, StageFrame());
+        avatarParent.position = new Vector3(pose.Rest.x, pose.Rest.y, avatarParent.position.z);
+        avatarParent.rotation = UprightRotation() * Quaternion.Euler(0f, 0f, pose.Tilt);
+        closeRestTilt = pose.Tilt;
+    }
 
     // The solo close-up's pose, from the same reference outline.
     StageMath.ClosePose CloseSoloPose()
@@ -1229,6 +1250,16 @@ public partial class MediaPresentationSystem
                 run.Sideways = exitAs == CharacterPosition.Left || exitAs == CharacterPosition.Right;
                 run.Lean = exitAs == CharacterPosition.Left ? 1f : -1f;
                 run.B = StageMath.SlideOutTarget(exitAs, here, body, frame, presenterUniform);
+                if (closeRestTilt != 0f)
+                {
+                    // Out of a close stance that leans into the frame: the tilt he
+                    // rests at goes out with him (as a lean's does); Park sets him upright.
+                    run.Upright = UprightRotation();
+                    CarryShape(run);
+                    TiltFromHereTo(run, run.CarriedTilt);
+                    closeRestTilt = 0f;
+                    break;
+                }
                 CarryShape(run);
                 break;
 

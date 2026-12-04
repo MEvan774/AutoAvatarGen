@@ -113,7 +113,7 @@ public partial class MediaPresentationSystem
         ContentCard under = contentZoneController != null ? contentZoneController.ActiveCard : null;
         handoverUnderCut = (under == null || under.IsCut) && (!handoverMedia || mediaShownCut) && (under != null || handoverMedia);
 
-        bool dims = StageMath.IsFull(target) && MugsTech.Style.VideoStyle.Active.HandoverDims;
+        bool dims = (StageMath.IsFull(target) || StageMath.IsClose(target)) && MugsTech.Style.VideoStyle.Active.HandoverDims;
         if (dims && handoverDim == null && mediaCanvas != null)
         {
             handoverDim = HandoverDim.CreateOn(mediaCanvas.transform);
@@ -176,7 +176,7 @@ public partial class MediaPresentationSystem
             FinishHandover($"{Capitalised(handoverOver)} has closed behind him", atOnce: handoverUnderCut);
             return;
         }
-        if (handoverDim != null && StageMath.IsFull(currentPosition))
+        if (handoverDim != null && (StageMath.IsFull(currentPosition) || StageMath.IsClose(currentPosition)))
             handoverDim.FadeTo((card && !cardLeaving) || (handoverMedia && !handoverMediaFading),
                                handoverUnderCut ? 0f : DimOutSeconds);
     }

@@ -241,7 +241,23 @@ before any card or media parser sees the script).
   FROM THE WIDE STAGE while a card is up puts him at the peek's layer until
   that card has gone (`frontHeld`, as a led pop-up has it): at his own order
   he would stand behind the wide card for the frames it takes to close.
-  `,Over` on a close stance is refused with a warning until the brief's step 4.
+  **`{Position:Close…,Over}`** (step 4) is a handover by the existing rules
+  (`CanHandOver`: only from the wide stage) that is ALSO a cut — which needed
+  no new mechanism: `MoveOnStage`'s cut branch is the path Hand-drawn already
+  takes for every handover (`BeginHandover(…, cut: true)` puts the dim up in
+  0 s, `PlacePresenter` sets him at 31200). What had to learn the word: the
+  dim's two `IsFull` tests (`BeginHandover`, `StepHandover`) take `IsClose`
+  too, and the zone's `centred` flag is `HidesSideCards(target)`. The two side
+  stances **lean 6° into the frame** (`StageMath.CloseOverTilt`,
+  `CloseTilted`: turned about the point where his middle crosses the frame's
+  bottom edge; picked from a sheet of 0 / 6 / 10° on 2026-12-02 — the brief
+  started at 8°); CloseCenter stays upright. It is a rest that is not
+  upright, like the lean's: `closeRestTilt` remembers it, `PlacePresenter`
+  clears it (every placement is upright), and a slide-out that starts from it
+  carries the tilt out of the frame (`TiltFromHereTo`) instead of easing it
+  away in view — Park then sets him upright. He keeps pose and tilt after the
+  handover ends, until the next `{Position:…}` (the brief's rule; the guide
+  tells writers to write one).
   The `Stance_*` self-tests (`TtsPipelineSelfTests.Stance.cs`) hold all of it.
 - **The corner bust — `{Position:CornerLeft}` / `{Position:CornerRight}`** (the
   stances brief's step 3) is a larger small appearance: `IsCorner`, and through
