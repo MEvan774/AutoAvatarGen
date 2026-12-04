@@ -224,6 +224,23 @@ before any card or media parser sees the script).
   from a close stance straight to Center lands him behind the closing side
   card (as any `{Position:Center,Cut}` beside a card does): the guide tells
   writers to go back to the plain side first, on the same beat.
+  **`{Position:CloseCenter}` — the solo close-up** (step 2) is the third close
+  stance: `IsClose`, `SideOf` → Center, so every rule above holds for it and
+  only three things are its own. The pose is `StageMath.CloseSolo`: **1.8×**,
+  20 % of his outline under the frame, 5 % of the frame's width left of the
+  Center mark (his head 4 % left of the middle), his ears at least 12 % down —
+  clear of the title strip; picked from a sheet on 2026-12-02 (1.6 / 1.8 /
+  2.0, on the mark and 5 % left). The layout is Center's
+  (`StageMath.HidesSideCards`: `PauseTimeline`), and Center ↔ CloseCenter
+  keeps what is up. **Captions are off the frame at EVERY close stance**
+  (their band lies across his chest, tie and mug at that size — the white
+  words were lost on the mug in the sheet): `IsPresenterClose` in
+  `CaptionOverlay.FrameBare` and `NextCloseStanceTime` in `NextCaptionStop`,
+  both, as *Hard-won constraints* asks. The chapter title needs nothing: it
+  already treats his real outline as an obstacle. And a cut to a close stance
+  FROM THE WIDE STAGE while a card is up puts him at the peek's layer until
+  that card has gone (`frontHeld`, as a led pop-up has it): at his own order
+  he would stand behind the wide card for the frames it takes to close.
   `,Over` on a close stance is refused with a warning until the brief's step 4.
   The `Stance_*` self-tests (`TtsPipelineSelfTests.Stance.cs`) hold all of it.
 - **Arrive on the word: an arrival from off stage starts early, and its tag

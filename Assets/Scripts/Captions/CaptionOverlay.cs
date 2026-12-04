@@ -205,6 +205,10 @@ namespace MugsTech.Captions
             // The stage's own moves (a slide-out, a pop-up) pass through the band,
             // and a peek sits in it: neither is a bare frame.
             if (mps.IsPresenterMoving || mps.IsPresenterPeeking) return false;
+            // At a close stance the band lies across his chest, his tie and his
+            // mug (the white words are lost on the mug): not a bare frame.
+            // MediaPresentationSystem.NextCaptionStop lists the cut to it.
+            if (mps.IsPresenterClose) return false;
             if (mps.IsEchoShowing || mps.IsChapterTitleShowing) return false;
             if (mps.IsPopShowing || mps.IsNameShowing) return false;   // a Pop holds the frame; a label marks a picture that does
             if (mps.screenTransitionController != null && mps.screenTransitionController.IsBusy) return false;

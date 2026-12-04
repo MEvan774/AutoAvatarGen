@@ -400,7 +400,20 @@ public partial class MediaPresentationSystem : MonoBehaviour
         if (chapterTitles != null) next = Mathf.Min(next, chapterTitles.NextDue(now));
         if (echo != null) next = Mathf.Min(next, echo.NextDue(now));
         if (nameLabel != null) next = Mathf.Min(next, nameLabel.NextDue(now));
+        next = Mathf.Min(next, NextCloseStanceTime(now));
         return Mathf.Min(next, NextGlideTime(now));
+    }
+
+    // The next cut to a close stance after now: captions are off the frame
+    // while he stands at one (they would lie across his chest, his tie and his
+    // mug), so a phrase that would still be up on that cut does not start.
+    float NextCloseStanceTime(float now)
+    {
+        if (positionMarkers == null) return float.PositiveInfinity;
+        for (int i = lastTriggeredPositionMarker + 1; i < positionMarkers.Count; i++)
+            if (MugsTech.Stage.StageMath.IsClose(positionMarkers[i].position) && positionMarkers[i].triggerTime > now)
+                return positionMarkers[i].triggerTime;
+        return float.PositiveInfinity;
     }
 
     // The next {Position:} that will glide (changes side, not a cut) after now.
@@ -3819,7 +3832,8 @@ public enum CharacterPosition
     // his feet under the frame. Always a cut. Not a full position
     // (StageMath.IsFull): the side move never sees one. See StageMath.Close.
     CloseLeft, // {Position:CloseLeft} — larger at the left, the card or picture beside him
-    CloseRight // {Position:CloseRight} — the same, at the right
+    CloseRight, // {Position:CloseRight} — the same, at the right
+    CloseCenter // {Position:CloseCenter} — the solo close-up: larger still, alone, a little left of the middle (Center's layout)
 }
 
 /// <summary>

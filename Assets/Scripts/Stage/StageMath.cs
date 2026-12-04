@@ -166,23 +166,29 @@ namespace MugsTech.Stage
         public static bool IsWide(CharacterPosition p) => p == CharacterPosition.Off || IsSmall(p);
 
         /// <summary>
-        /// A close stance ({Position:CloseLeft} / {Position:CloseRight}): he is
-        /// larger, at a side, his feet under the frame — a different shot of
-        /// the same layout. NOT a full position (<see cref="IsFull"/> stays the
-        /// three it is: the side move never sees a close stance) and not wide.
+        /// A close stance ({Position:CloseLeft} / {Position:CloseRight} /
+        /// {Position:CloseCenter}): he is larger, his feet under the frame — a
+        /// different shot of the same layout. NOT a full position
+        /// (<see cref="IsFull"/> stays the three it is: the side move never
+        /// sees a close stance) and not wide.
         /// </summary>
         public static bool IsClose(CharacterPosition p) =>
-            p == CharacterPosition.CloseLeft || p == CharacterPosition.CloseRight;
+            p == CharacterPosition.CloseLeft || p == CharacterPosition.CloseRight || p == CharacterPosition.CloseCenter;
 
         /// <summary>
         /// The full position a close stance is a closer shot of — CloseLeft →
-        /// Left, CloseRight → Right; any other position is itself. The side
-        /// he faces, the edge he leaves through, the sound of a cut to it and
-        /// the side layout are that position's.
+        /// Left, CloseRight → Right, CloseCenter → Center; any other position
+        /// is itself. The way he faces, the edge he leaves through, the sound
+        /// of a cut to it and the layout (side cards beside him, or hidden as
+        /// at Center) are that position's.
         /// </summary>
         public static CharacterPosition SideOf(CharacterPosition p) =>
             p == CharacterPosition.CloseLeft ? CharacterPosition.Left
-            : p == CharacterPosition.CloseRight ? CharacterPosition.Right : p;
+            : p == CharacterPosition.CloseRight ? CharacterPosition.Right
+            : p == CharacterPosition.CloseCenter ? CharacterPosition.Center : p;
+
+        /// <summary>Center's layout — side cards hidden and paused: at Center, and at its close-up.</summary>
+        public static bool HidesSideCards(CharacterPosition p) => SideOf(p) == CharacterPosition.Center;
 
         /// <summary>
         /// A change of SHOT, not a move: he is there on the tag's frame,
@@ -237,6 +243,7 @@ namespace MugsTech.Stage
                 case "leanright": position = CharacterPosition.LeanRight; return true;
                 case "closeleft": position = CharacterPosition.CloseLeft; return true;
                 case "closeright": position = CharacterPosition.CloseRight; return true;
+                case "closecenter": position = CharacterPosition.CloseCenter; return true;
                 default: position = CharacterPosition.Center; return false;
             }
         }
@@ -598,6 +605,61 @@ namespace MugsTech.Stage
                 OutsideShare = w > 0f ? (w - inside) / w : 0f,
                 Gap = cardZoneNear * frame.Width - inside,
                 ScaledDown = scale < CloseScale - 1e-4f,
+                TooSmall = scale < CloseMinScale - 1e-4f,
+            };
+        }
+
+        // ---- The solo close-up -----------------------------------------------------------
+        // {Position:CloseCenter}: Center's layout, shot closer — he is alone on
+        // the stage, larger than at a side, a little left of the middle. The
+        // creator picked the pose from a sheet of stills on 2026-12-02 (1.6× /
+        // 1.8× / 2.0×, on the mark and 5 % left, with a caption and with a
+        // chapter title up): 1.8×, 5 % left. Show a sheet before changing these.
+
+        /// <summary>How much larger he is than at Center.</summary>
+        public const float CloseSoloScale = 1.8f;
+        /// <summary>This share of his outline is under the frame's bottom edge.</summary>
+        public const float CloseSoloSunkShare = 0.20f;
+        /// <summary>He stands this share of the frame's width LEFT of the Center mark (his head is on the middle at Center; here it is 4 % left of it).</summary>
+        public const float CloseSoloLeftOfFrame = 0.05f;
+        /// <summary>
+        /// His ears stay at least this share of the frame's height from its
+        /// top: clear of the strip where the chapter titles and the Echo sit
+        /// (the top 11 %). A taller outline comes down in scale instead.
+        /// </summary>
+        public const float CloseSoloTopClearOfFrame = 0.12f;
+
+        /// <summary>
+        /// The solo close-up. <paramref name="body"/> is his outline as he faces
+        /// at Center (unmirrored), at scale 1; <paramref name="centreMarkX"/>
+        /// is where the Center mark is (the frame's middle when not given).
+        /// The scale comes down until his ears clear the top strip and his
+        /// outline is inside the frame on both sides.
+        /// </summary>
+        public static ClosePose CloseSolo(Body body, Frame frame, float centreMarkX = float.NaN)
+        {
+            float markX = float.IsNaN(centreMarkX) ? frame.Centre.x : centreMarkX;
+            float restX = markX - CloseSoloLeftOfFrame * frame.Width;
+            float scale = CloseSoloScale;
+
+            // His ears under the top strip: (1 − sunk) of his height fits in what is left of the frame.
+            if (body.Size.y > 0f)
+                scale = Mathf.Min(scale, (1f - CloseSoloTopClearOfFrame) * frame.Height / ((1f - CloseSoloSunkShare) * body.Size.y));
+            // Inside the frame on both sides (his outline's edges, measured from the transform).
+            float toLeft = body.Size.x * 0.5f - body.CentreOffset.x, toRight = body.Size.x * 0.5f + body.CentreOffset.x;
+            if (toLeft > 0f) scale = Mathf.Min(scale, Mathf.Max(0f, restX - frame.Left) / toLeft);
+            if (toRight > 0f) scale = Mathf.Min(scale, Mathf.Max(0f, frame.Right - restX) / toRight);
+
+            float h = body.Size.y * scale;
+            float topY = frame.Bottom - CloseSoloSunkShare * h + h;
+            return new ClosePose
+            {
+                Rest = new Vector2(restX, topY - (body.CentreOffset.y + body.Size.y * 0.5f) * scale),
+                Scale = scale,
+                Width = body.Size.x * scale,
+                OutsideShare = 0f,
+                Gap = 0f,
+                ScaledDown = scale < CloseSoloScale - 1e-4f,
                 TooSmall = scale < CloseMinScale - 1e-4f,
             };
         }

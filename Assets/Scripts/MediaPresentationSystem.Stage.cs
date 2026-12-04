@@ -72,6 +72,13 @@ public partial class MediaPresentationSystem
     public bool IsPresenterPeeking => StageMath.IsSmall(currentPosition);
 
     /// <summary>
+    /// True while he stands at a close stance ({Position:CloseLeft / CloseRight /
+    /// CloseCenter}). The captions stay off the frame meanwhile: their band
+    /// lies across his chest, his tie and his mug at that size.
+    /// </summary>
+    public bool IsPresenterClose => StageMath.IsClose(currentPosition);
+
+    /// <summary>
     /// True while he is travelling in any way — a glide between sides, a
     /// slide-out, a pop-up, a peek rising or dropping. The captions stay off
     /// the frame meanwhile (he can pass through their band).
@@ -221,7 +228,7 @@ public partial class MediaPresentationSystem
         if (pendingStage.active || (cardUp && StageClock() < frontHeldUntil)) return;
         frontHeld = false;
         frontHeldUntil = float.PositiveInfinity;
-        if (stageRun == null && StageMath.IsFull(currentPosition)) SetPresenterLayer(false);
+        if (stageRun == null && (StageMath.IsFull(currentPosition) || StageMath.IsClose(currentPosition))) SetPresenterLayer(false);
     }
 
     // Which arrivals start early, from the parsed (final) times. The
@@ -350,6 +357,7 @@ public partial class MediaPresentationSystem
         stageLedArrivals = 0;
         stageShortenedLeads = 0;
         closeScaleWarned = false;
+        closeSoloScaleWarned = false;
         handover = false;
         handoverTail = false;
         handoverMedia = false;
@@ -568,7 +576,7 @@ public partial class MediaPresentationSystem
             else if (!led)
             {
                 if (leaves) contentZoneController.EndHandover();
-                if (target == CharacterPosition.Center) contentZoneController.PauseTimeline();
+                if (StageMath.HidesSideCards(target)) contentZoneController.PauseTimeline();   // Center, and its close-up
                 else contentZoneController.ResumeTimeline();
                 contentZoneController.SetStageWide(nowWide, instant: cut);
             }
@@ -608,6 +616,16 @@ public partial class MediaPresentationSystem
             // A change of shot is one frame: a face change that is still
             // animating lands on its face now, not across the cut.
             if (StageMath.AlwaysCuts(from, target) && avatarSystem != null) avatarSystem.FinishEmotionTransitionNow();
+            // Cut in from the wide stage while a card is still up: it closes
+            // (or snaps to its side) on this beat, and he is in FRONT of it
+            // until it has — as his pop-up is. At his own order he would
+            // stand behind a wide card for the frames it takes to fade.
+            if (StageMath.IsClose(target) && wasWide && contentZoneController != null && contentZoneController.IsCardActive)
+            {
+                frontHeld = true;
+                frontHeldUntil = t + StageMath.CardGlideSeconds + 0.05f;
+                SetPresenterLayer(true);
+            }
             // A change of shot between two places he stands at (Left → CloseLeft,
             // CloseRight → Right, …) sounds like the cut to that side always
             // has: the position's own tag sound. (From off stage a cut is
@@ -655,6 +673,8 @@ public partial class MediaPresentationSystem
                 ? $"[Stage] t={t:F2}s Mugs leans in from the {(target == CharacterPosition.LeanRight ? "right" : "left")} ({how}) — the stage is wide"
             : StageMath.IsPeek(target)
                 ? $"[Stage] t={t:F2}s Mugs peeks {(target == CharacterPosition.PeekRight ? "right" : "left")} ({how}) — the stage is wide"
+            : target == CharacterPosition.CloseCenter
+                ? $"[Stage] t={t:F2}s Mugs close, alone ({how}, {presenterUniform:F2}×)"
             : StageMath.IsClose(target)
                 ? $"[Stage] t={t:F2}s Mugs close at the {(target == CharacterPosition.CloseRight ? "right" : "left")} ({how}, {presenterUniform:F2}×)"
                 : $"[Stage] t={t:F2}s Mugs back at {target} ({how})");
@@ -917,8 +937,9 @@ public partial class MediaPresentationSystem
         {
             // Larger, at his side, his feet under the frame, facing the card
             // as at Left / Right — at his own sorting order, behind the cards.
+            // (The solo close-up: alone, a little left of the middle, facing the camera as at Center.)
             bool right = target == CharacterPosition.CloseRight;
-            StageMath.ClosePose pose = ClosePoseFor(right);
+            StageMath.ClosePose pose = target == CharacterPosition.CloseCenter ? CloseSoloPose() : ClosePoseFor(right);
             SetPresenter(pose.Rest, pose.Scale, peekSorting: false);
             avatarParent.rotation = UprightRotation();
             if (characterRenderer != null) characterRenderer.flipX = right;
@@ -953,6 +974,21 @@ public partial class MediaPresentationSystem
         return pose;
     }
     private bool closeScaleWarned;
+
+    // The solo close-up's pose, from the same reference outline.
+    StageMath.ClosePose CloseSoloPose()
+    {
+        float markX = centerLocation != null ? centerLocation.position.x : float.NaN;
+        StageMath.ClosePose pose = StageMath.CloseSolo(ReferenceBody(), StageFrame(), markX);
+        if (pose.ScaledDown && !closeSoloScaleWarned)
+        {
+            closeSoloScaleWarned = true;
+            Debug.LogWarning($"[Stage] The solo close-up is {pose.Scale:F2}×, not {StageMath.CloseSoloScale:F1}×: at full size the presenter's ears " +
+                             "would reach the strip the chapter titles sit in, or his outline would leave the frame.");
+        }
+        return pose;
+    }
+    private bool closeSoloScaleWarned;
 
     // His outline for a pose that must not depend on the face he has: the
     // Neutral sprite's, at rest (no sway, hop or squash on it), facing right,
