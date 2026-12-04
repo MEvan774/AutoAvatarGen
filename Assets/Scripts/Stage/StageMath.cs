@@ -166,6 +166,60 @@ namespace MugsTech.Stage
         public static bool IsWide(CharacterPosition p) => p == CharacterPosition.Off || IsSmall(p);
 
         /// <summary>
+        /// A close stance ({Position:CloseLeft} / {Position:CloseRight}): he is
+        /// larger, at a side, his feet under the frame — a different shot of
+        /// the same layout. NOT a full position (<see cref="IsFull"/> stays the
+        /// three it is: the side move never sees a close stance) and not wide.
+        /// </summary>
+        public static bool IsClose(CharacterPosition p) =>
+            p == CharacterPosition.CloseLeft || p == CharacterPosition.CloseRight;
+
+        /// <summary>
+        /// The full position a close stance is a closer shot of — CloseLeft →
+        /// Left, CloseRight → Right; any other position is itself. The side
+        /// he faces, the edge he leaves through, the sound of a cut to it and
+        /// the side layout are that position's.
+        /// </summary>
+        public static CharacterPosition SideOf(CharacterPosition p) =>
+            p == CharacterPosition.CloseLeft ? CharacterPosition.Left
+            : p == CharacterPosition.CloseRight ? CharacterPosition.Right : p;
+
+        /// <summary>
+        /// A change of SHOT, not a move: he is there on the tag's frame,
+        /// whatever its second word says. To a close stance from anywhere, and
+        /// from a close stance to Left / Right / Center or the other close
+        /// stance. (From a close stance to Off, a peek or a lean he slides out
+        /// at his size, as from a full position.)
+        /// </summary>
+        public static bool AlwaysCuts(CharacterPosition from, CharacterPosition target) =>
+            from != target && (IsClose(target) || (IsClose(from) && IsFull(target)));
+
+        /// <summary>
+        /// A face change written this close to a change of shot is part of it:
+        /// it cuts with it instead of cross-fading across the cut. (On the
+        /// first take a {OpenPalmSide} on the beat of {Position:CloseRight}
+        /// left the old pose's arm fading over him at the new size.)
+        /// </summary>
+        public const float ShotCutBeatSeconds = 0.12f;
+
+        /// <summary>
+        /// The times of the changes of shot in a take (<see cref="AlwaysCuts"/>),
+        /// from its positions in order of time. <paramref name="start"/>: where he stands before the first.
+        /// </summary>
+        public static List<float> ShotCutTimes(IList<PositionCue> cues, CharacterPosition start = CharacterPosition.Center)
+        {
+            var times = new List<float>();
+            if (cues == null) return times;
+            CharacterPosition at = start;
+            foreach (PositionCue cue in cues)
+            {
+                if (AlwaysCuts(at, cue.Position)) times.Add(cue.Time);
+                at = cue.Position;
+            }
+            return times;
+        }
+
+        /// <summary>
         /// A position word from a {Position:…} tag. False for anything else
         /// (the caller keeps its old fallback, Center with a warning).
         /// </summary>
@@ -181,6 +235,8 @@ namespace MugsTech.Stage
                 case "peekright": position = CharacterPosition.PeekRight; return true;
                 case "leanleft": position = CharacterPosition.LeanLeft; return true;
                 case "leanright": position = CharacterPosition.LeanRight; return true;
+                case "closeleft": position = CharacterPosition.CloseLeft; return true;
+                case "closeright": position = CharacterPosition.CloseRight; return true;
                 default: position = CharacterPosition.Center; return false;
             }
         }
@@ -205,6 +261,7 @@ namespace MugsTech.Stage
             var legs = new List<StageLeg>();
             if (from == target) return legs;
             if (IsFull(from) && IsFull(target)) return legs;
+            if (AlwaysCuts(from, target)) return legs;   // a close stance is cut to, and cut back from: no leg
 
             if (from == CharacterPosition.Off)
             {
@@ -302,6 +359,9 @@ namespace MugsTech.Stage
         {
             if (from == target) return false;
             if (IsWide(from) && IsWide(target)) return false;
+            // Left ↔ CloseLeft, Right ↔ CloseRight: the same side and the same
+            // layout — only the shot changes, so the picture beside him stays.
+            if (SideOf(from) == SideOf(target) && (IsClose(from) || IsClose(target))) return false;
             return true;
         }
 
@@ -357,10 +417,12 @@ namespace MugsTech.Stage
                 case CharacterPosition.Left:
                 case CharacterPosition.PeekLeft:
                 case CharacterPosition.LeanLeft:
+                case CharacterPosition.CloseLeft:
                     return new Vector2(at.x - ((centre.x + halfW) - frame.Left) - OffMargin, at.y);
                 case CharacterPosition.Right:
                 case CharacterPosition.PeekRight:
                 case CharacterPosition.LeanRight:
+                case CharacterPosition.CloseRight:
                     return new Vector2(at.x + (frame.Right - (centre.x - halfW)) + OffMargin, at.y);
                 default:
                     return new Vector2(at.x, at.y - ((centre.y + halfH) - frame.Bottom) - OffMargin);
@@ -374,10 +436,12 @@ namespace MugsTech.Stage
             {
                 case CharacterPosition.Left:
                 case CharacterPosition.PeekLeft:
-                case CharacterPosition.LeanLeft: return slideOutTarget + Vector2.left * ParkDistance;
+                case CharacterPosition.LeanLeft:
+                case CharacterPosition.CloseLeft: return slideOutTarget + Vector2.left * ParkDistance;
                 case CharacterPosition.Right:
                 case CharacterPosition.PeekRight:
-                case CharacterPosition.LeanRight: return slideOutTarget + Vector2.right * ParkDistance;
+                case CharacterPosition.LeanRight:
+                case CharacterPosition.CloseRight: return slideOutTarget + Vector2.right * ParkDistance;
                 default: return slideOutTarget + Vector2.down * ParkDistance;
             }
         }
@@ -450,6 +514,91 @@ namespace MugsTech.Stage
                 Scale = scale,
                 VisibleWidth = w,
                 VisibleHeight = visible,
+            };
+        }
+
+        // ---- The close stance ---------------------------------------------------------
+        // {Position:CloseLeft} / {Position:CloseRight}: the same side layout as
+        // Left / Right, shot closer. The creator picked the pose from a sheet of
+        // stills on 2026-12-02 (1.4× / 1.6× / 1.8× beside a Stat and the
+        // largest side card): 1.6×, his tail out of the frame as it is at Left.
+        // Show a sheet before changing any of these.
+
+        /// <summary>How much larger he is than at Left / Right / Center.</summary>
+        public const float CloseScale = 1.6f;
+        /// <summary>This share of his outline is under the frame's bottom edge: he stands nearer the camera, not taller on the same floor.</summary>
+        public const float CloseSunkShare = 0.15f;
+        /// <summary>
+        /// His inner edge stays this share of the frame's width clear of the
+        /// opposite side card zone and side media slot. (3 %, not the brief's
+        /// 1.5 %: his idle sway grows with him and can carry his hand about
+        /// 45 px at this size.)
+        /// </summary>
+        public const float CloseGapOfFrame = 0.03f;
+        /// <summary>
+        /// At most this share of his outline's width hangs out of the frame on
+        /// his own side — his tail, as at Left today (a third). Past it the
+        /// frame would cut into his head, so the scale comes down instead.
+        /// </summary>
+        public const float CloseMaxOutsideShare = 0.34f;
+        /// <summary>Smaller than this the stance is not a different shot any more (the pose says so: <see cref="ClosePose.TooSmall"/>).</summary>
+        public const float CloseMinScale = 1.3f;
+        /// <summary>
+        /// Where the opposite side zone begins, as a share of the frame's
+        /// width from HIS side edge — the recording scene's side zones are
+        /// 1000 px of 1920 starting 200 px in, so the far one begins 720 px
+        /// (37.5 %) from his edge. Used when the zone can't be measured.
+        /// </summary>
+        public const float DefaultCardZoneNear = 0.375f;
+
+        /// <summary>A close stance: where the moved transform rests and how large he is.</summary>
+        public struct ClosePose
+        {
+            public Vector2 Rest;        // the moved transform
+            public float Scale;         // CloseScale, or less when his outline is too wide for it
+            public float Width;         // his outline's width at that scale, in world units
+            public float OutsideShare;  // how much of that width is outside the frame on his own side (0–1)
+            public float Gap;           // from his inner edge to the opposite zone, in world units
+            public bool ScaledDown;     // the scale came down to keep the gap
+            public bool TooSmall;       // …below CloseMinScale: not worth the cut
+        }
+
+        /// <summary>
+        /// The close stance at the left or right side. <paramref name="body"/>
+        /// is his outline AS HE FACES THE CARD (to the right at the left side),
+        /// at scale 1. His inner edge is <see cref="CloseGapOfFrame"/> clear of
+        /// the opposite zone, which begins <paramref name="cardZoneNear"/> of
+        /// the frame's width from his own edge; no more than
+        /// <see cref="CloseMaxOutsideShare"/> of him hangs out of the frame
+        /// (the scale comes down until both hold); a narrow outline stands
+        /// with its outer edge on the frame's edge, further from the card.
+        /// The bottom <see cref="CloseSunkShare"/> of him is under the frame.
+        /// </summary>
+        public static ClosePose Close(bool right, Body body, Frame frame, float cardZoneNear = DefaultCardZoneNear)
+        {
+            // How far his inner edge may be from his own side edge of the frame.
+            float reach = Mathf.Max(0f, cardZoneNear - CloseGapOfFrame) * frame.Width;
+            float scale = CloseScale;
+            if (body.Size.x > 0f)
+                scale = Mathf.Min(scale, reach / ((1f - CloseMaxOutsideShare) * body.Size.x));
+            float w = body.Size.x * scale, h = body.Size.y * scale;
+
+            // Inner edge on the limit — or, when he is narrower than that, his outer edge on the frame's edge.
+            float inside = Mathf.Min(w, reach);
+            float outerX = right ? frame.Right - inside + w : frame.Left + inside - w;   // the outline's edge on his own side
+            float centreX = right ? outerX - w * 0.5f : outerX + w * 0.5f;
+            float topY = frame.Bottom - CloseSunkShare * h + h;
+
+            return new ClosePose
+            {
+                Rest = new Vector2(centreX - body.CentreOffset.x * scale,
+                                   topY - (body.CentreOffset.y + body.Size.y * 0.5f) * scale),
+                Scale = scale,
+                Width = w,
+                OutsideShare = w > 0f ? (w - inside) / w : 0f,
+                Gap = cardZoneNear * frame.Width - inside,
+                ScaledDown = scale < CloseScale - 1e-4f,
+                TooSmall = scale < CloseMinScale - 1e-4f,
             };
         }
 
@@ -610,13 +759,24 @@ namespace MugsTech.Stage
         public int PeekCount { get; private set; }
         /// <summary>Times he leaned in over a side edge (their seconds are in <see cref="PeekSeconds"/>).</summary>
         public int LeanCount { get; private set; }
+        /// <summary>Times he cut to a close stance, and the seconds he stood there in view (those are in <see cref="FullSeconds"/> too).</summary>
+        public int CloseCount { get; private set; }
+        public float CloseSeconds { get; private set; }
 
         MugsOnScreen last = MugsOnScreen.Full;
-        bool any;
+        bool any, lastClose;
 
-        public void Add(float dt, MugsOnScreen state)
+        /// <summary>
+        /// One step of the take. <paramref name="close"/>: he stands at a close
+        /// stance (in view or behind a cover) — it is a full position for the
+        /// shares, and counted apart as well.
+        /// </summary>
+        public void Add(float dt, MugsOnScreen state, bool close = false)
         {
             if (!(dt > 0f)) dt = 0f;
+            if (close && !lastClose) CloseCount++;
+            lastClose = close;
+            if (close && state == MugsOnScreen.Full) CloseSeconds += dt;
             if (!any || state != last)
             {
                 // Covered is the same place with something in front: not a new exit or peek.
@@ -746,6 +906,9 @@ namespace MugsTech.Stage
         /// <summary>Handovers ({Position:…,Over}): how many times he came up in front of what had the frame, and for how long he stood there.</summary>
         public int HandoverCount;
         public float HandoverSeconds;
+        /// <summary>Close stances ({Position:CloseLeft/CloseRight}): how many times he cut to one, and the seconds he stood there in view.</summary>
+        public int CloseCount;
+        public float CloseSeconds;
         /// <summary>Arrive on the word: arrivals from off stage that started early, and those that could not take their whole lead.</summary>
         public int LedArrivals, ShortenedLeads;
 

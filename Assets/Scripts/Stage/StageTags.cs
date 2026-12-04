@@ -243,10 +243,11 @@ namespace MugsTech.Stage
 
         /// <summary>
         /// Which lower corner the label takes: away from Mugs. He is on the
-        /// left (Left, PeekLeft) → the right corner; anywhere else → the left.
+        /// left (Left, PeekLeft, LeanLeft, CloseLeft) → the right corner; anywhere else → the left.
         /// </summary>
         public static bool OnRight(CharacterPosition mugs) =>
-            mugs == CharacterPosition.Left || mugs == CharacterPosition.PeekLeft || mugs == CharacterPosition.LeanLeft;
+            mugs == CharacterPosition.Left || mugs == CharacterPosition.PeekLeft || mugs == CharacterPosition.LeanLeft ||
+            mugs == CharacterPosition.CloseLeft;
     }
 
     /// <summary>The {Pop:…} phrase's sizes and motion (px at 1080p; × frame height ÷ 1080). Pure.</summary>

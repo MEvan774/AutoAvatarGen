@@ -1,0 +1,437 @@
+using System;
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+using MugsTech.Stage;
+using MugsTech.Tts;
+using UnityEngine;
+
+// ============================================================================
+// Self-tests for the stances — more places for Mugs to stand.
+//
+//   {Position:CloseLeft} / {Position:CloseRight}   the side layout, shot closer:
+//                                                   1.6×, his feet under the frame
+//
+// A stance is a place and a size for the sprites he has; it is always cut to.
+// The pose is pure (StageMath.Close); the rig tests need the engine.
+// ============================================================================
+public static partial class TtsPipelineSelfTests
+{
+    static void RunStanceTests(Log log)
+    {
+        Stance_WordsParseAndStamp(log);
+        Stance_WhatACloseStanceIs(log);
+        Stance_ClosePoseLimits(log);
+        Stance_Plans(log);
+        Stance_MeterCountsThem(log);
+
+        try
+        {
+            Stance_CloseOnTheRig_Engine(log);
+        }
+        catch (Exception e)
+        {
+            // Scene objects need the engine — offline harnesses land here.
+            log.IsTrue(false, $"stance engine checks threw {e.GetType().Name}: {e.Message}");
+        }
+    }
+
+    // His measured outline in the recording scene (the Neutral sprite, tail and
+    // mug included): 5.74 × 5.985 world units, its centre 0.56 behind the
+    // transform and 3.335 above it. What the 2026-12-02 pose sheet was made with.
+    static StageMath.Body MeasuredBody => new StageMath.Body { CentreOffset = new Vector2(-0.56f, 3.335f), Size = new Vector2(5.74f, 5.985f) };
+
+    static void Stance_WordsParseAndStamp(Log log)
+    {
+        // Appended: the eight positions that existed keep their numbers.
+        log.IsTrue((int)CharacterPosition.Left == 0 && (int)CharacterPosition.Right == 1 && (int)CharacterPosition.Center == 2 &&
+                   (int)CharacterPosition.Off == 3 && (int)CharacterPosition.PeekLeft == 4 && (int)CharacterPosition.PeekRight == 5 &&
+                   (int)CharacterPosition.LeanLeft == 6 && (int)CharacterPosition.LeanRight == 7,
+            "stance: the eight positions that existed keep their numbers");
+        log.IsTrue((int)CharacterPosition.CloseLeft == 8 && (int)CharacterPosition.CloseRight == 9, "stance: the close stances are appended");
+
+        log.IsTrue(StageMath.TryParsePosition("CloseLeft", out CharacterPosition p) && p == CharacterPosition.CloseLeft, "stance: CloseLeft is a position word");
+        log.IsTrue(StageMath.TryParsePosition("CloseRight", out p) && p == CharacterPosition.CloseRight, "stance: CloseRight is a position word");
+        log.IsTrue(StageMath.TryParsePosition(" closeleft ", out p) && p == CharacterPosition.CloseLeft, "stance: …read like the other words (any case, trimmed)");
+        log.IsTrue(!StageMath.TryParsePosition("Close", out p) && p == CharacterPosition.Center, "stance: \"Close\" alone is not a position (the old fallback: Center, with a warning)");
+
+        Regex tag = MediaPresentationSystem.PositionTagRegex;
+        foreach (string side in new[] { "CloseLeft", "CloseRight" })
+            foreach (string word in new[] { "", ",Cut", ",Smooth" })
+            {
+                string written = $"{{Position:{side}{word}}}";
+                Match m = tag.Match(written);
+                log.IsTrue(m.Success && m.Length == written.Length && m.Groups[1].Value == side, $"stance: {written} is a position tag");
+
+                // Both stampers and the retimer: Unstamp(Stamp(x)) == x, and it is a known marker.
+                string body = $"{written}\nThe target was forty percent.\n";
+                StageAllRecognised(log, body, $"stance: {written}");
+                string timed = StageRoundTrip(log, body, $"stance: {written}");
+                Match stamped = tag.Match(timed);
+                log.IsTrue(stamped.Success && stamped.Groups[1].Value == side && stamped.Groups[5].Success,
+                    $"stance: the stamped {written.TrimEnd('}')},T=…}} is what the runtime parser reads");
+            }
+        var (_, clean) = TtsScriptProcessor.ExtractMarkers("Four buyers {Position:CloseRight}in ten.");
+        log.IsTrue(!clean.Contains("{") && !clean.Contains("Close"), $"stance: a close stance is never read aloud (\"{clean}\")");
+    }
+
+    static void Stance_WhatACloseStanceIs(Log log)
+    {
+        CharacterPosition L = CharacterPosition.Left, R = CharacterPosition.Right, C = CharacterPosition.Center, Off = CharacterPosition.Off,
+                          PL = CharacterPosition.PeekLeft, PR = CharacterPosition.PeekRight, LL = CharacterPosition.LeanLeft, LR = CharacterPosition.LeanRight,
+                          CL = CharacterPosition.CloseLeft, CR = CharacterPosition.CloseRight;
+
+        foreach (CharacterPosition close in new[] { CL, CR })
+        {
+            log.IsTrue(StageMath.IsClose(close), $"stance: {close} is a close stance");
+            log.IsTrue(!StageMath.IsFull(close), $"stance: {close} is NOT a full position — the side move never sees it");
+            log.IsTrue(!StageMath.IsWide(close) && !StageMath.IsSmall(close) && !StageMath.IsPeek(close) && !StageMath.IsLean(close),
+                $"stance: {close} is not wide and not a small appearance: the side layout stays");
+        }
+        foreach (CharacterPosition old in new[] { L, R, C, Off, PL, PR, LL, LR })
+            log.IsTrue(!StageMath.IsClose(old), $"stance: {old} is not a close stance");
+        log.IsTrue(StageMath.IsFull(L) && StageMath.IsFull(R) && StageMath.IsFull(C) && !StageMath.IsFull(Off) && !StageMath.IsFull(PL) && !StageMath.IsFull(LL),
+            "stance: IsFull is exactly the three it was");
+
+        log.IsTrue(StageMath.SideOf(CL) == L && StageMath.SideOf(CR) == R, "stance: a close stance is a closer shot of Left / Right");
+        foreach (CharacterPosition old in new[] { L, R, C, Off, PL, PR, LL, LR })
+            log.IsTrue(StageMath.SideOf(old) == old, $"stance: …and {old} is its own side");
+
+        // It always cuts: to it from anywhere, and from it back to a full position or the other close stance.
+        foreach (CharacterPosition from in new[] { L, R, C, Off, PL, PR, LL, LR })
+        {
+            log.IsTrue(StageMath.AlwaysCuts(from, CL) && StageMath.AlwaysCuts(from, CR), $"stance: {from} → a close stance is a cut, whatever the tag says");
+            foreach (CharacterPosition to in new[] { L, R, C, Off, PL, PR, LL, LR })
+                log.IsTrue(!StageMath.AlwaysCuts(from, to), $"stance: {from} → {to} is no forced cut (as before)");
+        }
+        log.IsTrue(StageMath.AlwaysCuts(CL, CR) && StageMath.AlwaysCuts(CR, CL), "stance: one close stance → the other is a cut");
+        log.IsTrue(!StageMath.AlwaysCuts(CL, CL), "stance: the same close stance again is nothing at all");
+        foreach (CharacterPosition full in new[] { L, R, C })
+            log.IsTrue(StageMath.AlwaysCuts(CL, full) && StageMath.AlwaysCuts(CR, full), $"stance: a close stance → {full} is a cut");
+        foreach (CharacterPosition away in new[] { Off, PL, PR, LL, LR })
+            log.IsTrue(!StageMath.AlwaysCuts(CL, away) && !StageMath.AlwaysCuts(CR, away), $"stance: a close stance → {away} is a move (he slides out at his size)");
+
+        // Nothing waits for a cut.
+        log.IsTrue(!StageMath.CardsWaitFor(L, CL) && !StageMath.CardsWaitFor(Off, CR) && !StageMath.CardsWaitFor(C, CL), "stance: cards never wait for a close stance");
+
+        // The picture beside him: the same side and layout keeps it; anything else ends it, as it did.
+        log.IsTrue(!StageMath.MoveEndsMedia(L, CL), "stance: Left → CloseLeft does NOT end the media (the shot cuts closer; the picture stays)");
+        log.IsTrue(!StageMath.MoveEndsMedia(CL, L), "stance: CloseLeft → Left does not either");
+        log.IsTrue(!StageMath.MoveEndsMedia(R, CR) && !StageMath.MoveEndsMedia(CR, R), "stance: Right ↔ CloseRight the same");
+        log.IsTrue(StageMath.MoveEndsMedia(L, CR), "stance: Left → CloseRight ends it (a change of side)");
+        log.IsTrue(StageMath.MoveEndsMedia(R, CL) && StageMath.MoveEndsMedia(CL, R) && StageMath.MoveEndsMedia(CR, L), "stance: …every change of side does");
+        log.IsTrue(StageMath.MoveEndsMedia(CL, CR), "stance: CloseLeft → CloseRight ends it");
+        log.IsTrue(StageMath.MoveEndsMedia(CL, C) && StageMath.MoveEndsMedia(C, CR), "stance: to or from Center ends it");
+        log.IsTrue(StageMath.MoveEndsMedia(CL, Off) && StageMath.MoveEndsMedia(Off, CL) && StageMath.MoveEndsMedia(CR, PR) && StageMath.MoveEndsMedia(LL, CL),
+            "stance: to or from the wide stage ends it (the layout changes)");
+        log.IsTrue(StageMath.MoveEndsMedia(L, R) && StageMath.MoveEndsMedia(L, C) && StageMath.MoveEndsMedia(L, Off) && !StageMath.MoveEndsMedia(Off, PL) &&
+                   !StageMath.MoveEndsMedia(PL, LR) && !StageMath.MoveEndsMedia(L, L),
+            "stance: the old answers are the old answers");
+
+        // Which corner a {Name:} label takes, and where a chapter title prefers to sit.
+        log.IsTrue(NameLabelMath.OnRight(CL) && !NameLabelMath.OnRight(CR), "stance: a name label keeps away from him (CloseLeft → the right corner)");
+        log.IsTrue(ChapterTitles.OppositeOf(CL) == ChapterTitles.Side.Right && ChapterTitles.OppositeOf(CR) == ChapterTitles.Side.Left,
+            "stance: a chapter title prefers the side opposite him");
+    }
+
+    static void Stance_ClosePoseLimits(Log log)
+    {
+        StageMath.Frame frame = TestFrame;   // 16:9, 10 units high
+        float near = StageMath.DefaultCardZoneNear;
+
+        // The outline's edges once he stands in the pose (body as he faces: mirrored at the right).
+        void Edges(StageMath.ClosePose pose, StageMath.Body facing, out float left, out float right, out float bottom, out float top)
+        {
+            Vector2 centre = pose.Rest + facing.CentreOffset * pose.Scale;
+            left = centre.x - facing.Size.x * pose.Scale * 0.5f;
+            right = centre.x + facing.Size.x * pose.Scale * 0.5f;
+            bottom = centre.y - facing.Size.y * pose.Scale * 0.5f;
+            top = centre.y + facing.Size.y * pose.Scale * 0.5f;
+        }
+
+        var bodies = new (string name, StageMath.Body body)[]
+        {
+            ("his measured outline", MeasuredBody),
+            ("the default outline", StageMath.DefaultBody),
+            ("a narrow outline", new StageMath.Body { CentreOffset = new Vector2(0.1f, 3.0f), Size = new Vector2(2.6f, 6.0f) }),
+            ("a wide outline", new StageMath.Body { CentreOffset = new Vector2(-1.1f, 3.2f), Size = new Vector2(8.0f, 6.2f) }),
+        };
+        foreach (var (name, body) in bodies)
+            foreach (bool right in new[] { false, true })
+            {
+                string what = $"close pose ({name}, {(right ? "right" : "left")})";
+                StageMath.Body facing = right ? StageMath.Mirrored(body) : body;
+                StageMath.ClosePose pose = StageMath.Close(right, facing, frame, near);
+                Edges(pose, facing, out float l, out float r, out float b, out float t);
+
+                log.IsTrue(pose.Scale > 0f && pose.Scale <= StageMath.CloseScale + 1e-5f, $"{what}: never larger than {StageMath.CloseScale}× ({pose.Scale:F3})");
+                log.Near(facing.Size.x * pose.Scale, pose.Width, 1e-4f, $"{what}: the width it reports is his outline at that scale");
+
+                // Never inside the card zone: his inner edge is at least the gap clear of it.
+                float zoneEdge = right ? frame.Right - near * frame.Width : frame.Left + near * frame.Width;
+                float gap = right ? l - zoneEdge : zoneEdge - r;
+                log.IsTrue(gap >= StageMath.CloseGapOfFrame * frame.Width - 1e-3f, $"{what}: his inner edge is {StageMath.CloseGapOfFrame:P0} of the frame clear of the card zone (gap {gap:F3})");
+                log.Near(gap, pose.Gap, 1e-3f, $"{what}: …and that is the gap it reports");
+
+                // No more than a third of him hangs out on his own side — and never on the other.
+                float outside = right ? r - frame.Right : frame.Left - l;
+                log.IsTrue(outside <= StageMath.CloseMaxOutsideShare * pose.Width + 1e-3f, $"{what}: at most {StageMath.CloseMaxOutsideShare:P0} of his width is outside the frame ({outside / pose.Width:P1})");
+                log.Near(Mathf.Max(0f, outside) / pose.Width, pose.OutsideShare, 1e-3f, $"{what}: …as it reports");
+                log.IsTrue(outside >= -1e-3f, $"{what}: his outer edge is on or outside the frame's edge — he stands at the side, not adrift in the frame");
+
+                // Sunk: the bottom 15 % of his outline is under the frame.
+                log.Near(frame.Bottom - StageMath.CloseSunkShare * (t - b), b, 1e-3f, $"{what}: the bottom {StageMath.CloseSunkShare:P0} of him is under the frame's bottom edge");
+                log.IsTrue(t < frame.Top, $"{what}: his head is in the frame (top at {(frame.Top - t) / frame.Height:P0} down)");
+            }
+
+        // His own outline: the full 1.6×, his tail out as at Left today — the pose the creator picked.
+        StageMath.ClosePose mine = StageMath.Close(false, MeasuredBody, frame, near);
+        log.Near(StageMath.CloseScale, mine.Scale, 1e-5f, "close pose: his own outline stands at the full 1.6×");
+        log.IsTrue(!mine.ScaledDown && !mine.TooSmall, "close pose: …nothing had to come down");
+        log.IsTrue(mine.OutsideShare > 0.30f && mine.OutsideShare < StageMath.CloseMaxOutsideShare, $"close pose: …about a third of him (his tail) is outside the frame ({mine.OutsideShare:P1}), as at Left today");
+        log.Near(StageMath.CloseGapOfFrame * frame.Width, mine.Gap, 1e-3f, "close pose: …and his inner edge sits exactly on the gap");
+        log.Near(0.517f, mine.Width / frame.Width, 0.002f, "close pose: …51.7 % of the frame's width (the pose sheet's number)");
+
+        // The right side is the mirror image of the left.
+        StageMath.ClosePose mirrored = StageMath.Close(true, StageMath.Mirrored(MeasuredBody), frame, near);
+        log.IsTrue(Mathf.Abs(mirrored.Rest.x + mine.Rest.x) < 1e-4f && Mathf.Abs(mirrored.Rest.y - mine.Rest.y) < 1e-5f && Mathf.Abs(mirrored.Scale - mine.Scale) < 1e-6f,
+            "close pose: CloseRight is CloseLeft mirrored");
+
+        // A narrow outline: flush with his own edge, further from the card.
+        StageMath.ClosePose narrow = StageMath.Close(false, bodies[2].body, frame, near);
+        log.IsTrue(!narrow.ScaledDown && Mathf.Abs(narrow.OutsideShare) < 1e-5f && narrow.Gap > StageMath.CloseGapOfFrame * frame.Width + 1f,
+            "close pose: a narrow outline stands with its outer edge on the frame's edge, further from the card");
+
+        // A wide outline: the scale comes down until both limits hold — and says when the stance is not worth having.
+        StageMath.ClosePose wide = StageMath.Close(false, bodies[3].body, frame, near);
+        float want = (near - StageMath.CloseGapOfFrame) * frame.Width / ((1f - StageMath.CloseMaxOutsideShare) * 8.0f);
+        log.IsTrue(wide.ScaledDown, "close pose: a wide outline is scaled down");
+        log.Near(want, wide.Scale, 1e-4f, $"close pose: …to the largest size that keeps the gap with a third of him outside ({want:F3}×)");
+        log.IsTrue(wide.TooSmall == (want < StageMath.CloseMinScale), $"close pose: …and under {StageMath.CloseMinScale}× it says so");
+        log.IsTrue(wide.TooSmall, "close pose: (this one is)");
+
+        // A nearer zone takes the scale down for his own outline too; a farther one changes only where he stands.
+        StageMath.ClosePose nearer = StageMath.Close(false, MeasuredBody, frame, 0.30f);
+        log.IsTrue(nearer.ScaledDown && nearer.Scale < StageMath.CloseScale && nearer.Gap >= StageMath.CloseGapOfFrame * frame.Width - 1e-3f,
+            $"close pose: with the card zone nearer (30 % in) the scale comes down ({nearer.Scale:F2}×) and the gap holds");
+        StageMath.ClosePose farther = StageMath.Close(false, MeasuredBody, frame, 0.45f);
+        log.IsTrue(!farther.ScaledDown && farther.OutsideShare < mine.OutsideShare, "close pose: with it farther he stands further in, at full size");
+    }
+
+    static void Stance_Plans(Log log)
+    {
+        // "from>to" → its legs, for both close stances against every other position.
+        // A close stance is cut to (no leg) and cut back from to a full position;
+        // to Off, a peek or a lean he slides out at his size, then arrives as from off stage.
+        var all = new[]
+        {
+            CharacterPosition.Left, CharacterPosition.Right, CharacterPosition.Center, CharacterPosition.Off,
+            CharacterPosition.PeekLeft, CharacterPosition.PeekRight, CharacterPosition.LeanLeft, CharacterPosition.LeanRight,
+            CharacterPosition.CloseLeft, CharacterPosition.CloseRight,
+        };
+        foreach (CharacterPosition close in new[] { CharacterPosition.CloseLeft, CharacterPosition.CloseRight })
+            foreach (CharacterPosition other in all)
+            {
+                if (other == close) continue;
+                log.AreEqual("", Legs(StageMath.PlanTravel(other, close)), $"stance plan: {other} → {close} has no leg (it is a cut)");
+                log.AreEqual("", Legs(StageMath.PlanTravel(other, close, inView: true)), $"stance plan: …also while he is in view ({other} → {close})");
+                log.Near(0f, StageMath.TravelSeconds(other, close), 1e-6f, $"stance plan: …and takes no time ({other} → {close})");
+
+                string want = StageMath.IsFull(other) || StageMath.IsClose(other) ? ""
+                            : other == CharacterPosition.Off ? "SlideOut,Park"
+                            : StageMath.IsPeek(other) ? "SlideOut,RiseToPeek"
+                            : "SlideOut,LeanIn";
+                log.AreEqual(want, Legs(StageMath.PlanTravel(close, other)), $"stance plan: {close} → {other}");
+            }
+        log.Near(StageMath.SlideOutSeconds, StageMath.TravelSeconds(CharacterPosition.CloseLeft, CharacterPosition.Off), 1e-6f,
+            "stance plan: leaving a close stance is the slide-out he already has (0.60 s)");
+        log.Near(StageMath.SlideOutSeconds + StageMath.PeekRiseSeconds, StageMath.TravelSeconds(CharacterPosition.CloseRight, CharacterPosition.PeekRight), 1e-6f,
+            "stance plan: …and to a peek it is out, then in");
+
+        // He leaves through his own side's edge, at his size, and is parked beyond it.
+        StageMath.Frame frame = TestFrame;
+        StageMath.Body body = MeasuredBody;
+        StageMath.ClosePose left = StageMath.Close(false, body, frame);
+        Vector2 gone = StageMath.SlideOutTarget(CharacterPosition.CloseLeft, left.Rest, body, frame, left.Scale);
+        log.IsTrue(gone.x < left.Rest.x && Mathf.Abs(gone.y - left.Rest.y) < 1e-6f && !StageMath.InView(gone, body, frame, left.Scale),
+            "stance plan: from CloseLeft he slides out through the left edge, wholly out at 1.6×");
+        log.IsTrue(StageMath.Park(CharacterPosition.CloseLeft, gone).x < gone.x - 10f, "stance plan: …and is parked beyond it");
+        StageMath.Body flipped = StageMath.Mirrored(body);
+        StageMath.ClosePose right = StageMath.Close(true, flipped, frame);
+        gone = StageMath.SlideOutTarget(CharacterPosition.CloseRight, right.Rest, flipped, frame, right.Scale);
+        log.IsTrue(gone.x > right.Rest.x && !StageMath.InView(gone, flipped, frame, right.Scale) && StageMath.Park(CharacterPosition.CloseRight, gone).x > gone.x + 10f,
+            "stance plan: from CloseRight through the right edge");
+
+        // Never led: a close stance is cut to on its tag.
+        var cues = new List<PositionCue>
+        {
+            new PositionCue { Time = 0f, Position = CharacterPosition.Off },
+            new PositionCue { Time = 6f, Position = CharacterPosition.CloseLeft, Cut = true },
+            new PositionCue { Time = 9f, Position = CharacterPosition.Off },
+            new PositionCue { Time = 15f, Position = CharacterPosition.CloseRight },   // even if nobody said it cuts
+            new PositionCue { Time = 18f, Position = CharacterPosition.Off },
+            new PositionCue { Time = 24f, Position = CharacterPosition.Left },
+        };
+        ArrivalLead[] leads = ArrivalLeads.Plan(cues, null);
+        log.IsTrue(!leads[1].Led && Mathf.Abs(leads[1].Start - 6f) < 1e-6f, "stance plan: an arrival at a close stance is not led — he is there on the tag");
+        log.IsTrue(!leads[3].Led && Mathf.Abs(leads[3].Start - 15f) < 1e-6f, "stance plan: …whoever plans it (it has no travel to start early)");
+        log.IsTrue(leads[5].Led && Mathf.Abs(leads[5].Seconds - StageMath.PopUpSeconds) < 1e-4f,
+            "stance plan: the pop-up after he slid out of a close stance is led as ever (his slide-out is over by then)");
+
+        // The changes of shot of a take: a face change on one of those beats cuts with it.
+        var shots = new List<PositionCue>
+        {
+            new PositionCue { Time = 1f, Position = CharacterPosition.Left },
+            new PositionCue { Time = 2f, Position = CharacterPosition.CloseLeft },    // a cut closer
+            new PositionCue { Time = 3f, Position = CharacterPosition.Left },         // and back
+            new PositionCue { Time = 4f, Position = CharacterPosition.Center },       // the side move
+            new PositionCue { Time = 5f, Position = CharacterPosition.CloseRight },   // closer, from Center
+            new PositionCue { Time = 6f, Position = CharacterPosition.Off },          // he slides out: a move
+            new PositionCue { Time = 7f, Position = CharacterPosition.CloseLeft },    // closer, from off stage
+            new PositionCue { Time = 8f, Position = CharacterPosition.CloseLeft },    // again: nothing
+        };
+        log.AreEqual("2,3,5,7", string.Join(",", StageMath.ShotCutTimes(shots)), "stance plan: the changes of shot are the cuts to a close stance and back from one");
+        var oldScript = new List<PositionCue>
+        {
+            new PositionCue { Time = 1f, Position = CharacterPosition.Left }, new PositionCue { Time = 2f, Position = CharacterPosition.Off },
+            new PositionCue { Time = 3f, Position = CharacterPosition.PeekRight }, new PositionCue { Time = 4f, Position = CharacterPosition.Center },
+        };
+        log.AreEqual(0, StageMath.ShotCutTimes(oldScript).Count, "stance plan: a script without a close stance has none (its faces change as they always did)");
+        log.AreEqual(0, StageMath.ShotCutTimes(null).Count, "stance plan: …nor has no script at all");
+    }
+
+    static void Stance_MeterCountsThem(Log log)
+    {
+        var meter = new StageMeter();
+        meter.Add(1f, MugsOnScreen.Full);
+        log.IsTrue(meter.CloseCount == 0 && meter.CloseSeconds == 0f, "stance meter: at Left nothing is counted as close");
+        meter.Add(2f, MugsOnScreen.Full, close: true);
+        log.IsTrue(meter.CloseCount == 1 && Mathf.Abs(meter.CloseSeconds - 2f) < 1e-6f, "stance meter: a cut to a close stance is counted, with its seconds");
+        meter.Add(1f, MugsOnScreen.Covered, close: true);
+        log.IsTrue(meter.CloseCount == 1 && Mathf.Abs(meter.CloseSeconds - 2f) < 1e-6f, "stance meter: behind a full-frame cover he is still there (not counted again), but not seen");
+        meter.Add(1f, MugsOnScreen.Full, close: true);
+        log.IsTrue(meter.CloseCount == 1 && Mathf.Abs(meter.CloseSeconds - 3f) < 1e-6f, "stance meter: …and the count goes on when the cover has gone");
+        meter.Add(1f, MugsOnScreen.Full);
+        meter.Add(1f, MugsOnScreen.Full, close: true);
+        log.IsTrue(meter.CloseCount == 2 && Mathf.Abs(meter.CloseSeconds - 4f) < 1e-6f, "stance meter: back at Left and close again is a second one");
+        log.Near(6f, meter.FullSeconds, 1e-6f, "stance meter: a close stance counts as a full position: his seconds there are on-screen seconds");
+        log.Near(6f / 7f, meter.OnScreenShare, 1e-6f, "stance meter: …in mugsOnScreenShare");
+        log.IsTrue(meter.OffCount == 0 && meter.PeekCount == 0 && meter.LeanCount == 0 && meter.PeekSeconds == 0f, "stance meter: it is not an exit, a peek or a lean");
+
+        // The old call (no close flag) counts exactly as before.
+        var old = new StageMeter();
+        old.Add(2f, MugsOnScreen.Full); old.Add(1f, MugsOnScreen.Off); old.Add(1f, MugsOnScreen.Peek);
+        log.IsTrue(old.CloseCount == 0 && old.CloseSeconds == 0f && old.OffCount == 1 && old.PeekCount == 1 && Mathf.Abs(old.OnScreenShare - 0.5f) < 1e-6f,
+            "stance meter: a take without a close stance counts exactly as before");
+    }
+
+    // -----------------------------------------------------------------------
+    // Engine: the stance on the rig
+    // -----------------------------------------------------------------------
+
+    static void Stance_CloseOnTheRig_Engine(Log log)
+    {
+        StageRig rig = BuildStageRig();
+        ContentZoneController cz = BuildStageZone(out GameObject zoneRoot, out RectTransform sideZone);
+        try
+        {
+            StageMath.Frame frame = TestFrame;
+            StageMath.Body body = StageMath.DefaultBody;   // (the rig has no sprite: the default outline, not mirrored — its centre is on the transform)
+            CharacterPosition L = CharacterPosition.Left, R = CharacterPosition.Right, C = CharacterPosition.Center, Off = CharacterPosition.Off,
+                              PR = CharacterPosition.PeekRight, CL = CharacterPosition.CloseLeft, CR = CharacterPosition.CloseRight;
+
+            // The zone the pose keeps clear of, measured from the scene: 1000 px of 1920, 200 px in.
+            log.IsTrue(cz.TryGetOppositeZoneNear(out float near), "close rig: the opposite side zone can be measured");
+            log.Near(0.375f, near, 1e-4f, "close rig: …it begins 37.5 % of the frame's width from his side edge");
+            cz.mediaPresentationSystem = rig.Mps;
+            rig.Mps.contentZoneController = cz;
+
+            StageMath.ClosePose left = StageMath.Close(false, body, frame, near), right = StageMath.Close(true, body, frame, near);
+            bool AtPose(StageMath.ClosePose pose) =>
+                ((Vector2)rig.Presenter.position - pose.Rest).magnitude < 1e-4f &&
+                Mathf.Abs(rig.Presenter.localScale.x - pose.Scale) < 1e-5f && Mathf.Abs(rig.Presenter.localScale.y - pose.Scale) < 1e-5f &&
+                Quaternion.Angle(rig.Presenter.rotation, Quaternion.identity) < 1e-3f;
+            bool Still() => !rig.Mps.IsPresenterMoving && !rig.Mps.IsPresenterGliding;
+
+            // From Left, with no second word: he is there on the frame of the tag — nothing travels.
+            rig.Call("MoveToPosition", L, (bool?)true);
+            rig.Call("MoveToPosition", CL, (bool?)null);
+            log.IsTrue(rig.Mps.CurrentPosition == CL && AtPose(left), "close rig: {Position:CloseLeft} from Left — in the pose on that frame, 1.6×, upright");
+            log.IsTrue(Still(), "close rig: …nothing travels, and nothing waits for him");
+            log.IsTrue(!rig.Mps.IsStageWide && !cz.IsStageWide && !rig.Mps.IsPresenterPeeking, "close rig: …the stage is not wide: side cards stay at the side");
+            log.IsTrue(rig.Mps.PresenterOrderNow == null, "close rig: …at his own sorting order, behind the cards");
+            log.AreEqual(MugsOnScreen.Full, (MugsOnScreen)rig.Call("StageState"), "close rig: …counted as a full position");
+
+            // ",Smooth" is read as a cut.
+            rig.Call("MoveToPosition", L, (bool?)null);
+            log.IsTrue(rig.Mps.CurrentPosition == L && (rig.Presenter.position - rig.Left.position).magnitude < 1e-4f && rig.Presenter.localScale == Vector3.one && Still(),
+                "close rig: {Position:Left} from CloseLeft — a cut: on his mark, full size, at once");
+            rig.Call("MoveToPosition", CL, (bool?)false);
+            log.IsTrue(AtPose(left) && Still(), "close rig: {Position:CloseLeft,Smooth} — read as a cut");
+
+            log.IsTrue(!rig.Mps.HasShotCutNear(0f, 10f), "close rig: (with no script parsed there is no change of shot for a face to cut on)");
+
+            // The other side, Center, and back.
+            rig.Call("MoveToPosition", CR, (bool?)null);
+            log.IsTrue(rig.Mps.CurrentPosition == CR && AtPose(right) && Still(), "close rig: CloseLeft → CloseRight — a cut to the pose at the right");
+            rig.Call("MoveToPosition", C, (bool?)false);
+            log.IsTrue(rig.Mps.CurrentPosition == C && (rig.Presenter.position - rig.Center.position).magnitude < 1e-4f && rig.Presenter.localScale == Vector3.one && Still(),
+                "close rig: {Position:Center,Smooth} from a close stance — a cut too");
+
+            // From off stage and from a peek: a cut, at his own layer (a peek's layer is put back).
+            rig.Call("MoveToPosition", Off, (bool?)true);
+            rig.Call("MoveToPosition", CR, (bool?)null);
+            log.IsTrue(AtPose(right) && Still() && !rig.Mps.IsStageWide, "close rig: from off stage — there on the frame, no pop-up");
+            rig.Call("MoveToPosition", Off, (bool?)true);
+            log.IsTrue(rig.Mps.IsPresenterOff && rig.Presenter.localScale == Vector3.one && !StageMath.InView(rig.Presenter.position, body, frame),
+                "close rig: {Position:Off,Cut} from a close stance — gone, and his own size again");
+            rig.Call("MoveToPosition", PR, (bool?)true);
+            log.AreEqual((int?)StageMath.PeekSortingOrder, rig.Mps.PresenterOrderNow, "close rig: (a peek is drawn at the peek's order)");
+            rig.Call("MoveToPosition", CL, (bool?)null);
+            log.IsTrue(AtPose(left) && rig.Mps.PresenterOrderNow == null, "close rig: from a peek — the close pose, back at his own order");
+
+            // No zoom at a close stance; a run that is open is released on the frame of the cut.
+            int ignoredBefore = rig.Get<int>("stageIgnoredZooms");
+            log.IsTrue((bool)rig.Call("StageIgnoresZoom", ZoomType.In) && (bool)rig.Call("StageIgnoresZoom", ZoomType.Pullback) && (bool)rig.Call("StageIgnoresZoom", ZoomType.ExtremeIn),
+                "close rig: {Zoom:In}, {Zoom:Pullback} and {Zoom:ExtremeIn} are ignored there");
+            log.AreEqual(ignoredBefore + 3, rig.Get<int>("stageIgnoredZooms"), "close rig: …and counted in IgnoredZooms");
+            log.IsTrue((bool)rig.Call("StageIgnoresZoom", ZoomType.ExtremeOut), "close rig: the ExtremeOut of that ignored ExtremeIn is a quiet no-op");
+            log.IsTrue(!(bool)rig.Call("StageIgnoresZoom", ZoomType.Out) && !(bool)rig.Call("StageIgnoresZoom", ZoomType.Reset), "close rig: Out and Reset are not ignored (they only ever go home)");
+            rig.Call("MoveToPosition", L, (bool?)null);
+            log.IsTrue(!(bool)rig.Call("StageIgnoresZoom", ZoomType.In), "close rig: back at Left a zoom is a zoom again");
+            rig.Set("zoomStep", 2);
+            rig.Camera.orthographicSize = 5f / 1.24f;
+            rig.Call("MoveToPosition", CL, (bool?)null);
+            log.IsTrue(rig.Get<int>("zoomStep") == 0 && Mathf.Abs(rig.Camera.orthographicSize - 5f) < 1e-5f,
+                "close rig: a {Zoom:In} run that is open when he cuts to a close stance is released on that frame (the camera is home)");
+
+            // Leaving for Off: the slide-out he has, through his own side's edge, at his size.
+            Vector3 pos = rig.Presenter.position, scale = rig.Presenter.localScale;
+            var args = new object[] { CL, Off, null, null };
+            var legs = (List<StageLeg>)rig.Call("PlanStageMove", args);
+            log.AreEqual("SlideOut,Park", Legs(legs), "close rig: {Position:Off} from a close stance slides him out");
+            log.AreEqual(L, (CharacterPosition)args[2], "close rig: …through the left edge from CloseLeft");
+            object slide = BeginLeg(rig, legs[0], Off, (CharacterPosition)args[2]);
+            PoseLeg(rig, slide, 0f);
+            log.IsTrue((rig.Presenter.position - pos).magnitude < 1e-5f && (rig.Presenter.localScale - scale).magnitude < 1e-6f,
+                "close rig: the slide-out's first frame is the pose he is in, at 1.6×");
+            PoseLeg(rig, slide, StageMath.SlideOutSeconds);
+            log.IsTrue(rig.Presenter.position.x < pos.x - 1f && !StageMath.InView(rig.Presenter.position, body, frame, left.Scale),
+                "close rig: …and it ends wholly outside the left edge, still at his size");
+            log.Near(left.Scale, rig.Presenter.localScale.x, 1e-5f, "close rig: (unsquashed at its end)");
+            rig.Call("EndStageShape");
+
+            // …and for a peek: out, then in.
+            rig.Set("currentPosition", Off);
+            rig.Call("MoveToPosition", CR, (bool?)null);
+            args = new object[] { CR, PR, null, null };
+            legs = (List<StageLeg>)rig.Call("PlanStageMove", args);
+            log.AreEqual("SlideOut,RiseToPeek", Legs(legs), "close rig: {Position:PeekRight} from CloseRight — out through the right edge, then the peek rises");
+            log.AreEqual(R, (CharacterPosition)args[2], "close rig: …through the right edge");
+        }
+        finally
+        {
+            UnityEngine.Object.DestroyImmediate(rig.Root);
+            UnityEngine.Object.DestroyImmediate(zoneRoot);
+        }
+    }
+}

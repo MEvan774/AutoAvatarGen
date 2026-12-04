@@ -278,6 +278,14 @@ public partial class MediaPresentationSystem : MonoBehaviour
     // captions that step aside for it all agree.
     bool PositionCuts(bool? tagOverride) => VideoStyle.Active.PositionCuts(tagOverride ?? useHardCuts);
 
+    // Whether THIS move is a cut: what its tag says (PositionCuts) — or a
+    // change of shot, which always is one whatever the tag says: to a close
+    // stance, and from one back to Left / Right / Center
+    // (StageMath.AlwaysCuts). The move itself, what waits for it and the
+    // captions that step aside for a glide all ask this.
+    bool MoveCuts(CharacterPosition from, CharacterPosition target, bool? tagOverride) =>
+        PositionCuts(tagOverride) || MugsTech.Stage.StageMath.AlwaysCuts(from, target);
+
     bool SmoothMoveIsDue()
     {
         int next = lastTriggeredPositionMarker + 1;
@@ -287,7 +295,7 @@ public partial class MediaPresentationSystem : MonoBehaviour
         return voiceAudio.time >= marker.triggerTime
             && marker.position != currentPosition
             && MugsTech.Stage.StageMath.IsFull(marker.position)   // nothing waits for him to LEAVE (or to peek)
-            && !PositionCuts(marker.hardCutOverride);
+            && !MoveCuts(currentPosition, marker.position, marker.hardCutOverride);
     }
 
     /// <summary>
@@ -403,7 +411,7 @@ public partial class MediaPresentationSystem : MonoBehaviour
         for (int i = lastTriggeredPositionMarker + 1; i < positionMarkers.Count; i++)
         {
             PositionMarkerData m = positionMarkers[i];
-            bool glides = m.position != at && !PositionCuts(m.hardCutOverride);
+            bool glides = m.position != at && !MoveCuts(at, m.position, m.hardCutOverride);
             // An arrival that starts early takes the captions off from its START.
             float moves = m.led ? m.startTime : m.triggerTime;
             if (glides && moves > now) return moves;
@@ -427,6 +435,7 @@ public partial class MediaPresentationSystem : MonoBehaviour
             if (closeUpCutWindow <= 0f || zoomMarkers == null ||
                 voiceAudio == null || !voiceAudio.isPlaying) return false;
             if (IsStageWide || handover) return false;   // an ExtremeIn is ignored while he is off (or over a card) — nothing is cut for it
+            if (MugsTech.Stage.StageMath.IsClose(currentPosition)) return false;   // …and at a close stance
 
             float now = voiceAudio.time;
             for (int i = lastTriggeredZoomMarker + 1; i < zoomMarkers.Count; i++)
@@ -3803,7 +3812,14 @@ public enum CharacterPosition
     PeekLeft,  // {Position:PeekLeft} — only his head over the bottom edge, lower left
     PeekRight, // {Position:PeekRight} — the same, lower right
     LeanLeft,  // {Position:LeanLeft} — his head and one shoulder, leaning in over the left edge
-    LeanRight  // {Position:LeanRight} — the same, over the right edge
+    LeanRight, // {Position:LeanRight} — the same, over the right edge
+
+    // The close stances (appended again, so the eight above keep their
+    // numbers): the side layout of Left / Right, shot closer — he is larger,
+    // his feet under the frame. Always a cut. Not a full position
+    // (StageMath.IsFull): the side move never sees one. See StageMath.Close.
+    CloseLeft, // {Position:CloseLeft} — larger at the left, the card or picture beside him
+    CloseRight // {Position:CloseRight} — the same, at the right
 }
 
 /// <summary>

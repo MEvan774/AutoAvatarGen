@@ -150,7 +150,7 @@ public partial class MediaPresentationSystem
         handoverTail = handoverDim != null && handoverDim.IsShowing;
         SetPresenterLayer(stageRun != null || StageMath.IsSmall(currentPosition));
         Debug.Log($"[Stage] t={StageClock():F2}s {why} — " +
-                  (StageMath.IsFull(currentPosition) ? "the stage is his" : "he is back to a plain peek"));
+                  (StageMath.IsFull(currentPosition) || StageMath.IsClose(currentPosition) ? "the stage is his" : "he is back to a plain peek"));
     }
 
     // Each frame: the dim follows what is under him, and the handover ends on

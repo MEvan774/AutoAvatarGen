@@ -229,13 +229,16 @@ public partial class MediaPresentationSystem
     // where he is before the next standalone tag.
     void PlanArrivalLeads(float takeSeconds)
     {
+        shotCutTimes = null;
         if (positionMarkers == null || positionMarkers.Count == 0) return;
 
         var cues = new List<PositionCue>();
         var owner = new List<PositionMarkerData>();   // null for a transition line's position
         foreach (PositionMarkerData m in positionMarkers)
         {
-            cues.Add(new PositionCue { Time = m.triggerTime, Position = m.position, Cut = PositionCuts(m.hardCutOverride) });
+            // (A close stance is always cut to: never led.)
+            cues.Add(new PositionCue { Time = m.triggerTime, Position = m.position,
+                                       Cut = PositionCuts(m.hardCutOverride) || StageMath.IsClose(m.position) });
             owner.Add(m);
         }
         if (transitionMarkers != null)
@@ -256,6 +259,9 @@ public partial class MediaPresentationSystem
             foreach (BlackPanelMarkerData b in blackPanelMarkers)
                 blacks.Add((b.triggerTime, b.duration, b.holdsOpen, b.endsPanel));
 
+        // The changes of shot (a cut to or from a close stance): a face change on that beat cuts with it.
+        shotCutTimes = StageMath.ShotCutTimes(sorted);
+
         ArrivalLead[] leads = ArrivalLeads.Plan(sorted, ArrivalLeads.BlackStretches(blacks, takeSeconds));
         for (int k = 0; k < leads.Length; k++)
         {
@@ -271,6 +277,24 @@ public partial class MediaPresentationSystem
                      leads[k].Why != "he is on screen, so he moves on the word" && leads[k].Why != "he is already there")
                 Debug.Log($"[Stage] {{Position:{m.position}}} at {m.triggerTime:F2}s starts on its tag ({leads[k].Why})");
         }
+    }
+
+    private List<float> shotCutTimes;
+
+    /// <summary>
+    /// True when a change of shot — a cut to a close stance, or from one back
+    /// to Left / Right / Center — fires within <paramref name="window"/>
+    /// seconds of <paramref name="time"/>. HybridAvatarSystem cuts an emotion
+    /// change written on that beat instead of animating it across the cut
+    /// (as it does on an extreme-zoom cut). Never true for a script without a
+    /// close stance.
+    /// </summary>
+    public bool HasShotCutNear(float time, float window)
+    {
+        if (shotCutTimes == null) return false;
+        foreach (float t in shotCutTimes)
+            if (Mathf.Abs(t - time) <= window) return true;
+        return false;
     }
 
     /// <summary>The arrivals that start early, as (start of the move, the tag's time): HybridAvatarSystem puts his arrival face on the first.</summary>
@@ -325,6 +349,7 @@ public partial class MediaPresentationSystem
         positionLedUntil = float.NaN;
         stageLedArrivals = 0;
         stageShortenedLeads = 0;
+        closeScaleWarned = false;
         handover = false;
         handoverTail = false;
         handoverMedia = false;
@@ -405,7 +430,10 @@ public partial class MediaPresentationSystem
         }
         // …and while he stands in front of a card or picture ({Position:…,Over})
         // the camera would move him and not what is under him.
-        if (!IsStageWide && !handover) return false;
+        // …and at a close stance: the shot is already close, and the camera
+        // would enlarge the card beside him with him.
+        bool close = StageMath.IsClose(currentPosition);
+        if (!IsStageWide && !handover && !close) return false;
         if (type != ZoomType.In && type != ZoomType.Pullback && type != ZoomType.ExtremeIn) return false;
 
         stageIgnoredZooms++;
@@ -413,7 +441,8 @@ public partial class MediaPresentationSystem
         Debug.LogWarning($"[Stage] t={StageClock():F2}s {{Zoom:{type}}} ignored — Mugs is " +
                          (IsPresenterOff ? "off screen, so there is no face to frame."
                           : IsStageWide ? "only peeking, so there is no face to frame."
-                          : $"in front of {handoverOver ?? "a card"}, and the camera would move him and not it — zoom once it has closed."));
+                          : handover ? $"in front of {handoverOver ?? "a card"}, and the camera would move him and not it — zoom once it has closed."
+                          : "at a close stance, which is already the closer shot — zoom from Left, Right or Center."));
         return true;
     }
 
@@ -433,8 +462,19 @@ public partial class MediaPresentationSystem
             return;
         }
 
-        bool cut = PositionCuts(cutOverride);
+        bool cut = MoveCuts(from, target, cutOverride);
         float t = StageClock();
+        if (cutOverride == false && StageMath.AlwaysCuts(from, target) && !PositionCuts(cutOverride))
+            Debug.Log($"[Stage] t={t:F2}s {{Position:{target},Smooth}} — " +
+                      (StageMath.IsClose(target) ? "a close stance is a change of shot" : "leaving a close stance for a full position is a change of shot") +
+                      ": read as \",Cut\".");
+        // ",Over" on a close stance is not a form (yet): he cuts there as he would without it.
+        if (over && StageMath.IsClose(target))
+        {
+            Debug.LogWarning($"[Stage] t={t:F2}s {{Position:{target},Over}} — \",Over\" is not read on a close stance; " +
+                             "he cuts there as he would without it.");
+            over = false;
+        }
 
         // A led arrival that is told to leave again before its tag's time: the
         // stage never changed for it, so there is nothing to change back.
@@ -487,6 +527,19 @@ public partial class MediaPresentationSystem
         // No face left to lean in on. (A cut he is still seen through glides: nothing hides a snap.)
         if (nowWide && !wasWide)
             EndZoomRun($"{{Position:{target}}}", hiddenBehindCover: cut && !coveredCut);
+        // A close stance has no zoom: a {Zoom:In} run that is open is released
+        // on the frame of the cut (the cut is the change of framing).
+        else if (StageMath.IsClose(target))
+        {
+            EndZoomRun($"{{Position:{target}}}", hiddenBehindCover: true);
+            // (A run that was released a moment ago and is still gliding home: home now.)
+            if (zoomCoroutine != null && !float.IsNaN(zoomEaseTarget) && mainCamera != null)
+            {
+                float home = zoomEaseTarget;
+                StopZoomEase();
+                mainCamera.orthographicSize = home;
+            }
+        }
 
         // What the move is made of — planned from where he IS: a move that was
         // running is not finished first and not jumped out of.
@@ -552,6 +605,15 @@ public partial class MediaPresentationSystem
             EndStageShape();
             PlacePresenter(target, from);
             how = "cut";
+            // A change of shot is one frame: a face change that is still
+            // animating lands on its face now, not across the cut.
+            if (StageMath.AlwaysCuts(from, target) && avatarSystem != null) avatarSystem.FinishEmotionTransitionNow();
+            // A change of shot between two places he stands at (Left → CloseLeft,
+            // CloseRight → Right, …) sounds like the cut to that side always
+            // has: the position's own tag sound. (From off stage a cut is
+            // silent, as it is to Left / Right / Center.)
+            if (StageMath.AlwaysCuts(from, target) && (StageMath.IsFull(from) || StageMath.IsClose(from)))
+                TagSfxPlayer.Instance.Play(StageMath.SideOf(target));
         }
         else
         {
@@ -593,6 +655,8 @@ public partial class MediaPresentationSystem
                 ? $"[Stage] t={t:F2}s Mugs leans in from the {(target == CharacterPosition.LeanRight ? "right" : "left")} ({how}) — the stage is wide"
             : StageMath.IsPeek(target)
                 ? $"[Stage] t={t:F2}s Mugs peeks {(target == CharacterPosition.PeekRight ? "right" : "left")} ({how}) — the stage is wide"
+            : StageMath.IsClose(target)
+                ? $"[Stage] t={t:F2}s Mugs close at the {(target == CharacterPosition.CloseRight ? "right" : "left")} ({how}, {presenterUniform:F2}×)"
                 : $"[Stage] t={t:F2}s Mugs back at {target} ({how})");
     }
 
@@ -645,7 +709,7 @@ public partial class MediaPresentationSystem
     bool CoverIsComing(CharacterPosition from, float t, out string by)
     {
         by = null;
-        if (underTransitionCover || handover || !StageMath.IsFull(from) || PresenterOrderNow != null) return false;
+        if (underTransitionCover || handover || !(StageMath.IsFull(from) || StageMath.IsClose(from)) || PresenterOrderNow != null) return false;
         if (mediaMarkers == null) return false;
         foreach (MediaMarkerData m in mediaMarkers)
         {
@@ -748,7 +812,7 @@ public partial class MediaPresentationSystem
         if (PlanWhileLeaving(target, inView, here, frame, out List<StageLeg> legs, out exitAs, out finishFirst))
             return legs;
 
-        exitAs = from;
+        exitAs = StageMath.SideOf(from);   // (a close stance leaves through its own side's edge)
         if (StageMath.IsFull(from) && (presenterGliding || stageMoving))
             exitAs = stageRun != null && stageRun.Leg == StageLeg.PopUp
                 ? CharacterPosition.Center
@@ -770,7 +834,12 @@ public partial class MediaPresentationSystem
         if (run == null || !StageMath.IsLeaving(run.Leg)) return false;
 
         // What he is leaving: the peek or the lean; for a slide-out, the mark he is nearest to.
-        CharacterPosition leaving = run.Leg == StageLeg.SlideOut ? StageMath.ExitFrom(here.x, frame) : run.ExitAs;
+        // (Sliding out of a close stance he is leaving neither: a close stance
+        // is cut to, never come back into, and there is no full position at
+        // that size — so that slide-out is always finished first.)
+        CharacterPosition leaving = run.Leg != StageLeg.SlideOut ? run.ExitAs
+                                  : Mathf.Abs(run.SizeA - 1f) > 0.01f ? CharacterPosition.Off
+                                  : StageMath.ExitFrom(here.x, frame);
         legs = StageMath.PlanWhileLeaving(leaving, target, inView, out bool finish);
         exitAs = run.ExitAs;
         if (finish) finishFirst = run;
@@ -844,6 +913,16 @@ public partial class MediaPresentationSystem
             avatarParent.rotation = UprightRotation() * Quaternion.Euler(0f, 0f, pose.Tilt);
             SetPeekFacing(target);
         }
+        else if (StageMath.IsClose(target))
+        {
+            // Larger, at his side, his feet under the frame, facing the card
+            // as at Left / Right — at his own sorting order, behind the cards.
+            bool right = target == CharacterPosition.CloseRight;
+            StageMath.ClosePose pose = ClosePoseFor(right);
+            SetPresenter(pose.Rest, pose.Scale, peekSorting: false);
+            avatarParent.rotation = UprightRotation();
+            if (characterRenderer != null) characterRenderer.flipX = right;
+        }
         else
         {
             Transform rest = GetTransformForPosition(target);
@@ -853,6 +932,45 @@ public partial class MediaPresentationSystem
             if (avatarSystem != null) avatarSystem.SetSwayBase(rest.position, rest.rotation);
             UpdateFacing(target);
         }
+    }
+
+    // The close stance's pose for this take's presenter and side zones. His
+    // outline is the REFERENCE one (ReferenceBody), so the stance is the same
+    // shot whatever face he has when its tag fires.
+    StageMath.ClosePose ClosePoseFor(bool right)
+    {
+        StageMath.Body body = ReferenceBody();
+        float near = StageMath.DefaultCardZoneNear;
+        if (contentZoneController != null && contentZoneController.TryGetOppositeZoneNear(out float measured)) near = measured;
+        StageMath.ClosePose pose = StageMath.Close(right, right ? StageMath.Mirrored(body) : body, StageFrame(), near);
+        if (pose.ScaledDown && !closeScaleWarned)
+        {
+            closeScaleWarned = true;
+            Debug.LogWarning($"[Stage] The close stance is {pose.Scale:F2}×, not {StageMath.CloseScale:F1}×: at full size the presenter's outline " +
+                             $"would reach the side card zone or hang more than {StageMath.CloseMaxOutsideShare:P0} out of the frame." +
+                             (pose.TooSmall ? $" Under {StageMath.CloseMinScale:F1}× it hardly reads as a closer shot." : ""));
+        }
+        return pose;
+    }
+    private bool closeScaleWarned;
+
+    // His outline for a pose that must not depend on the face he has: the
+    // Neutral sprite's, at rest (no sway, hop or squash on it), facing right,
+    // at scale 1. (PresenterBody measures the sprite that is showing, as it is
+    // — the emotion sprites differ in width by half, and the idle sway turns
+    // them.) Falls back to the showing sprite, turned to face right.
+    StageMath.Body ReferenceBody()
+    {
+        if (avatarParent != null && avatarSystem != null &&
+            avatarSystem.TryGetRestOutline(avatarParent, out Vector2 min, out Vector2 max))
+        {
+            var rest = new Vector2(Mathf.Abs(presenterRestScale.x), Mathf.Abs(presenterRestScale.y));
+            Vector2 size = Vector2.Scale(max - min, rest);
+            if (size.x >= 0.05f && size.y >= 0.05f)
+                return new StageMath.Body { CentreOffset = Vector2.Scale((min + max) * 0.5f, rest), Size = size };
+        }
+        StageMath.Body now = PresenterBody();
+        return characterRenderer != null && characterRenderer.flipX ? StageMath.Mirrored(now) : now;
     }
 
     // Leaves where he is (a slide off the nearest edge, or a drop from a peek),
@@ -1266,7 +1384,7 @@ public partial class MediaPresentationSystem
         stageRunning = true;
         stageLastVoiceTime = t;
 
-        stageMeter.Add(dt, StageState());
+        stageMeter.Add(dt, StageState(), StageMath.IsClose(currentPosition));
         if (handover) handoverSeconds += dt;
         string warning = emptyStage.Step(t, dt, StageIsEmpty());
         if (warning != null) Debug.LogWarning(warning);
@@ -1326,6 +1444,8 @@ public partial class MediaPresentationSystem
             LongestHoldSeconds = PresenterHolds.LongestSeconds,
             HandoverCount = handoverCount,
             HandoverSeconds = handoverSeconds,
+            CloseCount = stageMeter.CloseCount,
+            CloseSeconds = stageMeter.CloseSeconds,
             LedArrivals = stageLedArrivals,
             ShortenedLeads = stageShortenedLeads,
         };

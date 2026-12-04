@@ -77,6 +77,9 @@ public static partial class TtsPipelineSelfTests
             // Scene objects need the engine — offline harnesses land here.
             log.IsTrue(false, $"motion engine checks threw {e.GetType().Name}: {e.Message}");
         }
+
+        // The stances (TtsPipelineSelfTests.Stance.cs): more places for him to stand.
+        RunStanceTests(log);
     }
 
     const float MotionStep = 1f / 600f;   // every pose is checked at 600 samples a second

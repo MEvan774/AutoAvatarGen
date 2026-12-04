@@ -142,8 +142,10 @@ public static class ChapterTitles
     {
         switch (mugs)
         {
-            case CharacterPosition.Left:  return Side.Right;
-            case CharacterPosition.Right: return Side.Left;
+            case CharacterPosition.Left:
+            case CharacterPosition.CloseLeft:  return Side.Right;
+            case CharacterPosition.Right:
+            case CharacterPosition.CloseRight: return Side.Left;
             default:                      return Side.Center;
         }
     }

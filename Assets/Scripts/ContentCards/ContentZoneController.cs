@@ -152,6 +152,36 @@ public class ContentZoneController : MonoBehaviour
         return contentZone;
     }
 
+    /// <summary>
+    /// How far from a side edge of the frame the OPPOSITE side zone begins,
+    /// as a share of the frame's width: the right-hand zone seen from the left
+    /// edge — and, the two zones being mirrors of each other, the left-hand
+    /// zone seen from the right edge. The side media slot is the same rect.
+    /// A close stance keeps his inner edge clear of it (StageMath.Close).
+    /// False when there is no zone to measure.
+    /// </summary>
+    public bool TryGetOppositeZoneNear(out float share)
+    {
+        share = 0f;
+        RectTransform parent = contentZone != null ? contentZone.parent as RectTransform : null;
+        if (parent == null) return false;
+
+        var zone = new Vector3[4];
+        var frame = new Vector3[4];
+        contentZone.GetWorldCorners(zone);
+        parent.GetWorldCorners(frame);
+        Vector3 across = frame[3] - frame[0];   // the frame's bottom edge
+        float width = across.magnitude;
+        if (width < 1e-4f) return false;
+        across /= width;
+
+        float far = float.MinValue;   // the left zone's far edge, from the edge it starts at (0–1)
+        foreach (Vector3 corner in zone)
+            far = Mathf.Max(far, Vector3.Dot(corner - frame[0], across) / width);
+        share = 1f - far;
+        return share > 0.05f && share < 0.95f;
+    }
+
     // The frame's height in canvas px (the zones' parent is the canvas).
     private float FrameHeight()
     {
@@ -1847,8 +1877,10 @@ public class ContentZoneController : MonoBehaviour
                 {
                     switch (mediaPresentationSystem.CurrentPosition)
                     {
-                        case CharacterPosition.Left:  return EntryDirection.FromLeft;
-                        case CharacterPosition.Right: return EntryDirection.FromRight;
+                        case CharacterPosition.Left:
+                        case CharacterPosition.CloseLeft:  return EntryDirection.FromLeft;
+                        case CharacterPosition.Right:
+                        case CharacterPosition.CloseRight: return EntryDirection.FromRight;
                         default:                      return EntryDirection.FromBottom;
                     }
                 }

@@ -577,6 +577,11 @@ public class AutomationRunner : MonoBehaviour
               // before the tag, and those that could not take their whole lead.
               .Append(", \"ledArrivals\": ").Append(onStage.LedArrivals)
               .Append(", \"shortenedLeads\": ").Append(onStage.ShortenedLeads)
+              // Close stances ({Position:CloseLeft/CloseRight}): how often he cut
+              // to one and for how long he stood there in view (those seconds
+              // are in mugsOnScreenShare as well).
+              .Append(", \"closeCount\": ").Append(onStage.CloseCount)
+              .Append(", \"closeSeconds\": ").Append(F(onStage.CloseSeconds))
               .Append("},\n");
         // The Video style the take was made in (main menu ▸ Video style, or
         // this run's --auto-style): "classic" or "handdrawn".

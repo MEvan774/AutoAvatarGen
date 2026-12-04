@@ -472,6 +472,47 @@ public class HybridAvatarSystem : MonoBehaviour
         if (crossfadeRenderer != null) crossfadeRenderer.sortingOrder = order + 1;
     }
 
+    /// <summary>
+    /// The drawn outline (the tight mesh, not the texture rectangle) of his
+    /// NEUTRAL sprite in the space of <paramref name="rigParent"/> — the
+    /// transform the stage moves — with the rig at rest: no idle sway, hop or
+    /// transition on it, unmirrored. A stage pose sized from this is the same
+    /// whatever face he has on the frame it is computed (the emotion sprites
+    /// differ in width, and the sway turns them). False when the rig is not
+    /// built the way the recording scene builds it (renderer under the pivot,
+    /// pivot under <paramref name="rigParent"/>) or there is no sprite.
+    /// </summary>
+    public bool TryGetRestOutline(Transform rigParent, out Vector2 min, out Vector2 max)
+    {
+        min = max = Vector2.zero;
+        if (avatarRenderer == null || pivot == null) return false;
+        Transform rend = avatarRenderer.transform, rig = pivot.transform;
+        if (rend.parent != rig || rig.parent != rigParent) return false;
+
+        Sprite neutral = null;
+        if (emotionMap != null) emotionMap.TryGetValue("Neutral", out neutral);
+        if (neutral == null) neutral = neutralSprite;
+        if (neutral == null) return false;
+        Vector2[] vertices = neutral.vertices;
+        if (vertices == null || vertices.Length == 0) return false;
+
+        // The renderer's scale while Neutral shows (NormalizeSpriteSize).
+        float height = neutral.bounds.size.y;
+        Vector3 scale = normalizeSpriteSize && baselineSpriteHeight > 0f && height > 0f
+            ? initialAvatarScale * (baselineSpriteHeight / height) : initialAvatarScale;
+
+        min = new Vector2(float.MaxValue, float.MaxValue);
+        max = new Vector2(float.MinValue, float.MinValue);
+        foreach (Vector2 v in vertices)
+        {
+            Vector3 inRig = rend.localPosition + rend.localRotation * Vector3.Scale(scale, new Vector3(v.x, v.y, 0f));
+            Vector2 p = originalPosition + originalRotation * inRig;
+            min = Vector2.Min(min, p);
+            max = Vector2.Max(max, p);
+        }
+        return true;
+    }
+
     public void SetSwayBase(Vector3 basePosition, Quaternion baseRotation)
     {
         swayBasePosition = basePosition;
@@ -605,6 +646,31 @@ public class HybridAvatarSystem : MonoBehaviour
             && mediaPresentation.HasExtremeZoomCutNear(markerTime, extremeZoomCutWindow);
     }
 
+    // True when a change of shot — a cut to a close stance or back from one
+    // (MugsTech.Stage.StageMath.AlwaysCuts) — fires on this marker's beat:
+    // the face changes with the cut, not across it. Never true for a script
+    // without a close stance.
+    bool OnShotCut(float markerTime)
+    {
+        return mediaPresentation != null
+            && mediaPresentation.HasShotCutNear(markerTime, MugsTech.Stage.StageMath.ShotCutBeatSeconds);
+    }
+
+    // The emotion last asked for (what a transition that is still running is on its way to).
+    private string lastEmotionAsked;
+
+    /// <summary>
+    /// A change of shot lands on this frame: an emotion change that is still
+    /// animating (a crossfade mid-blend, a grow, a hop, a squash) ends on its
+    /// face now. Nothing happens when no transition is running.
+    /// </summary>
+    public void FinishEmotionTransitionNow()
+    {
+        if (currentAnimation == null && pendingCrossfadeSprite == null && !crossfadeRunning && !growRunning && !hopRunning) return;
+        if (string.IsNullOrEmpty(lastEmotionAsked) || emotionMap == null || !emotionMap.ContainsKey(lastEmotionAsked)) return;
+        ChangeEmotion(lastEmotionAsked, PresenterTransitionSettings.Style.Cut);
+    }
+
     /// <summary>
     /// Each window is an arrival from off stage that starts early: (the
     /// start of his move, its tag's time). An emotion whose time falls in a
@@ -710,7 +776,7 @@ public class HybridAvatarSystem : MonoBehaviour
                     // the global style from the main menu.
                     PresenterTransitionSettings.Style style =
                         marker.transitionOverride
-                        ?? (marker.triggerTime < instantCutStartWindow || OnExtremeZoomCut(marker.triggerTime)
+                        ?? (marker.triggerTime < instantCutStartWindow || OnExtremeZoomCut(marker.triggerTime) || OnShotCut(marker.triggerTime)
                                 ? PresenterTransitionSettings.Style.Cut
                                 : activeTransition);
 
@@ -757,6 +823,7 @@ public class HybridAvatarSystem : MonoBehaviour
 
         if (emotionMap.ContainsKey(emotion))
         {
+            lastEmotionAsked = emotion;
             if (avatarRenderer != null)
             {
                 if (currentAnimation != null)

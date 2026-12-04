@@ -179,6 +179,53 @@ before any card or media parser sees the script).
   (`StageMoves.HoldSideEdge`) and reuse the peek's shapes. A lean ↔ a full
   position is out, then in, like a peek (also on its own side). The meter
   counts a lean's seconds as peek seconds and its count apart (`leanCount`).
+- **The close stance — `{Position:CloseLeft}` / `{Position:CloseRight}`** is
+  the side layout of Left / Right shot closer: a place and a size for the
+  sprites he has, nothing else (brief `UNITY_STANCES_BRIEF.md`, step 1). The
+  pose is `StageMath.Close` (pure): **1.6×**, the bottom 15 % of his outline
+  under the frame, his inner edge 3 % of the frame's width clear of the
+  opposite side zone, at most a third of him (his tail) outside the frame —
+  the scale comes down before either limit breaks. The creator picked 1.6×
+  from a sheet of stills on 2026-12-02 (1.4 / 1.6 / 1.8 beside a Stat and the
+  largest card); show a sheet before changing a number. Four things to keep:
+  (1) **`IsFull` is still the three it was.** A close stance is `IsClose`,
+  never full and never wide, so `MoveToPosition` hands every move that touches
+  one to `MoveOnStage` and the Glide, the Dash and `GetTransformForPosition`
+  never see it; `StageMath.SideOf` gives the full position it is a shot of
+  (the edge he leaves through, the sound, the title's and the label's side).
+  (2) **It always cuts** — `StageMath.AlwaysCuts(from, target)`: to a close
+  stance from anywhere, and from one to Left / Right / Center or the other
+  one; `,Smooth` is read as `,Cut` (one log line). Everything that asks
+  "is this move a cut?" asks `MoveCuts(from, target, tag)`, not
+  `PositionCuts(tag)` alone — the move, `SmoothMoveIsDue` (or a card waits a
+  frame for a cut), `NextGlideTime` (or captions stop for it) and the lead plan.
+  To Off, a peek or a lean he slides out at his size (the old slide-out), and
+  a tag that catches that slide-out always lets it finish (`PlanWhileLeaving`
+  reads a slide-out at another size as leaving nowhere).
+  (3) **The pose is sized from `ReferenceBody()`, not `PresenterBody()`**: the
+  Neutral sprite's outline with the rig at rest
+  (`HybridAvatarSystem.TryGetRestOutline`). The emotion sprites differ in
+  width by half and the idle sway turns them, so a pose from the showing
+  sprite would be a different shot per face. His outline INCLUDES the tail and
+  the mug (32 % of the frame's width at scale 1; at Left a third of it is
+  already outside the frame) — a rule written as "share of his width" means
+  that width. The zone is measured, not assumed:
+  `ContentZoneController.TryGetOppositeZoneNear`.
+  (4) **Same side, same layout keeps what is up**: `MoveEndsMedia` is false
+  for Left ↔ CloseLeft and Right ↔ CloseRight — the card is up and the shot
+  cuts closer for his line about it. No zoom there (`StageIgnoresZoom`; a run
+  that is open is snapped home on the cut). The meter counts it as Full, plus
+  `closeCount` / `closeSeconds` in `stage{}` (`StageMeter.Add(…, close:)`).
+  A change of shot is ONE frame for his face too: an emotion written within
+  `StageMath.ShotCutBeatSeconds` of one is cut (`HasShotCutNear`, asked next to
+  `OnExtremeZoomCut`), and one still animating is landed on the cut
+  (`HybridAvatarSystem.FinishEmotionTransitionNow`) — on the first take the
+  Crossfade left the old pose's arm fading over him at the new size. A cut
+  from a close stance straight to Center lands him behind the closing side
+  card (as any `{Position:Center,Cut}` beside a card does): the guide tells
+  writers to go back to the plain side first, on the same beat.
+  `,Over` on a close stance is refused with a warning until the brief's step 4.
+  The `Stance_*` self-tests (`TtsPipelineSelfTests.Stance.cs`) hold all of it.
 - **Arrive on the word: an arrival from off stage starts early, and its tag
   is never moved.** `Stage/ArrivalLeads` (pure) plans it from the PARSED
   times — final by then, so the three timing defences, the `{Pause}` pins and
