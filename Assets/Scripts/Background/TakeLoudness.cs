@@ -142,7 +142,9 @@ namespace MugsTech.Background
             else if (voiceSeen && float.IsNaN(voiceEndedAt) && lastVoiceTime >= voiceClip.length - 0.5f)
             {
                 voiceEndedAt = Time.unscaledTime;
-                Debug.Log($"[Loudness] Voice ended — holding the take {MediaPresentationSystem.EndTailSeconds:F1}s for the bed's fade.");
+                Debug.Log(MugsTech.Stage.EndScreenPlan.Seconds > 0f
+                    ? $"[Loudness] Voice ended — holding the take {MugsTech.Stage.EndScreenPlan.Seconds:0.##}s for the end screen, then {MediaPresentationSystem.EndTailSeconds:F1}s for the bed's fade."
+                    : $"[Loudness] Voice ended — holding the take {MediaPresentationSystem.EndTailSeconds:F1}s for the bed's fade.");
                 if (MugsTech.Sound.SoundLayer.Enabled)
                     Debug.Log(ListenerGain.SoftenedSamples > 0
                         ? $"[Sfx] The −1 dBFS ceiling softened {ListenerGain.SoftenedSamples} sample(s) where an effect met a loud syllable."
@@ -150,7 +152,9 @@ namespace MugsTech.Background
             }
         }
 
-        bool InTail => !float.IsNaN(voiceEndedAt) && Time.unscaledTime - voiceEndedAt < MediaPresentationSystem.EndTailSeconds;
+        // (An {EndScreen} keeps the take open first; the tail — and the bed's fade in it — comes after it. 0 s without one.)
+        bool InTail => !float.IsNaN(voiceEndedAt) && Time.unscaledTime - voiceEndedAt <
+                       MugsTech.Stage.EndScreenMath.HoldSeconds(MugsTech.Stage.EndScreenPlan.Seconds, MediaPresentationSystem.EndTailSeconds);
 
         // ---------------------------------------------------------------------
         // Analysis
@@ -265,7 +269,12 @@ namespace MugsTech.Background
             int rate = voiceClip.frequency, vch = voiceClip.channels, voiceFrames = voiceClip.samples;
             float voiceVol = voiceSource != null ? voiceSource.volume : 1f;
             float lastWord = float.IsNaN(LastWordEnd) ? voiceClip.length : LastWordEnd;
-            int outFrames = voiceFrames + Mathf.CeilToInt(MediaPresentationSystem.EndTailSeconds * rate);
+            // An {EndScreen} is part of the mix as it will play: the bed runs on
+            // through its seconds and fades after them. 0 s without one — then
+            // these are the frames and the fade this always measured.
+            float endScreen = MugsTech.Stage.EndScreenPlan.Seconds;
+            float fadeFrom = lastWord + endScreen;
+            int outFrames = voiceFrames + Mathf.CeilToInt((endScreen + MediaPresentationSystem.EndTailSeconds) * rate);
 
             var starts = new float[bed.Count];
             for (int k = 1; k < bed.Count; k++) starts[k] = starts[k - 1] + bed[k - 1].Duration;
@@ -308,7 +317,7 @@ namespace MugsTech.Background
 
                 // Worker: build the slice of the mix and measure it.
                 int start = b0;
-                Task task = Task.Run(() => MixSlice(start, n, rate, v, vFrames, vch, voiceVol, pieces, duck, lastWord, mixAcc, voiceAcc, peak));
+                Task task = Task.Run(() => MixSlice(start, n, rate, v, vFrames, vch, voiceVol, pieces, duck, fadeFrom, mixAcc, voiceAcc, peak));
                 while (!task.IsCompleted) yield return null;
                 if (task.IsFaulted)
                 {

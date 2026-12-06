@@ -2,11 +2,14 @@ using TMPro;
 using UnityEngine.UI;
 
 /// <summary>
-/// "Show chapter titles  <  On  >" in the Look card — the same cycle-row
-/// pattern as Card animation, built at runtime (no scene edit). Saves to
-/// PlayerPrefs <see cref="ChapterTitles.ShowPrefKey"/> (default On); the
-/// recording scene reads it when the script is parsed. Off renders a take
-/// exactly as before the titles existed.
+/// "Show chapter titles  <  Title  >" in the Look card — the same cycle-row
+/// pattern as Card animation, built at runtime (no scene edit). Three choices:
+/// Off, Title (the default: a title at each chapter, then gone) and
+/// Title + label (the title settles into a small label, top left, for the
+/// whole chapter). Saved as <see cref="ChapterTitles.ShowPrefKey"/> (0 / 1, as
+/// it always was) and <see cref="ChapterTitles.LabelPrefKey"/>; the recording
+/// scene reads both when the script is parsed. Off renders a take exactly as
+/// before the titles existed.
 /// </summary>
 public partial class MainMenuController
 {
@@ -22,19 +25,19 @@ public partial class MainMenuController
 
     void WireChapterTitleRow()
     {
-        if (chapterTitlesPrevButton != null) chapterTitlesPrevButton.onClick.AddListener(ToggleChapterTitles);
-        if (chapterTitlesNextButton != null) chapterTitlesNextButton.onClick.AddListener(ToggleChapterTitles);
+        if (chapterTitlesPrevButton != null) chapterTitlesPrevButton.onClick.AddListener(() => StepChapterTitles(-1));
+        if (chapterTitlesNextButton != null) chapterTitlesNextButton.onClick.AddListener(() => StepChapterTitles(+1));
         UpdateChapterTitlesLabel();
     }
 
-    void ToggleChapterTitles()
+    void StepChapterTitles(int step)
     {
-        ChapterTitles.Enabled = !ChapterTitles.Enabled;
+        ChapterTitles.CurrentMode = ChapterTitles.Step(ChapterTitles.CurrentMode, step);
         UpdateChapterTitlesLabel();
     }
 
     void UpdateChapterTitlesLabel()
     {
-        if (chapterTitlesLabel != null) chapterTitlesLabel.text = ChapterTitles.Enabled ? "On" : "Off";
+        if (chapterTitlesLabel != null) chapterTitlesLabel.text = ChapterTitles.ModeName(ChapterTitles.CurrentMode);
     }
 }

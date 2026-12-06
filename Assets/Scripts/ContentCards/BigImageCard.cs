@@ -82,6 +82,36 @@ public class BigImageCard : ContentCard
     private Vector2 focus = MugsTech.Stage.MediaMotionMath.CentreFocus;
     private string imageName = "";
 
+    // Marks on the picture — a {Mark:"phrase"} while this card is up, when
+    // the image came with a marks file (MugsTech.Stage.MarkSidecar): the
+    // layer that draws them (a child of the image, placed through
+    // MediaMotionMath.PictureToDisplay each frame), and, for a ,Scroll page
+    // that has marks written for it, the route it travels instead of going
+    // from its top to its bottom over its time (MugsTech.Stage.PageRoute).
+    private MugsTech.Stage.PictureMarkLayer marks;
+    private MugsTech.Stage.MarkSidecar sidecar;
+    private System.Collections.Generic.List<ContentCardEvent> marksAhead;
+    private MugsTech.Stage.PageRoute route;
+    private float cardTime;                      // the tag's time on the voice's clock
+    private float shownAtVoice = float.NaN;      // the voice's clock when the card showed (NaN: not known)
+    private float routeClock;                    // seconds since the card showed: a frame clock that keeps to the voice's
+
+    // The pointer — a {Point:…} while this card is up (MugsTech.Stage.PicturePointer):
+    // made the first time one lands here; the {Point}s written while the card
+    // is up are read ahead too, so a ,Scroll page goes to them as to its marks.
+    private MugsTech.Stage.PicturePointer pointer;
+    private System.Collections.Generic.List<MugsTech.Stage.StageTags.PointMarker> pointsAhead;
+
+    /// <summary>The pointer on this card's picture, once a {Point} has landed on it (read by the self-tests).</summary>
+    public MugsTech.Stage.PicturePointer Pointer => pointer;
+    /// <summary>True when the card shows a picture a {Point} can go on.</summary>
+    public bool HasPicture => image != null && image.enabled && image.texture != null;
+
+    /// <summary>The marks layer, when the image came with a marks file (read by the self-tests).</summary>
+    public MugsTech.Stage.PictureMarkLayer Marks => marks;
+    /// <summary>The page's route, when marks are written for a scrolling image (read by the self-tests).</summary>
+    public MugsTech.Stage.PageRoute Route => route;
+
     /// <summary>True when the image is panning top to bottom (read by the self-tests).</summary>
     public bool IsScrolling => scrolls;
     public Rect UvRect => image != null ? image.uvRect : new Rect(0f, 0f, 1f, 1f);
@@ -166,6 +196,21 @@ public class BigImageCard : ContentCard
             // as a dark box around the artwork.
             if (shadowRect != null && MediaDisplayShadow.HasTransparentEdge(tex))
                 shadowRect.gameObject.SetActive(false);
+
+            if (mps != null)
+            {
+                cardTime = data.triggerTime;
+                // The {Point}s written while this card is up (read ahead, for a page's route).
+                pointsAhead = mps.PointsAhead(data.triggerTime, data.triggerTime + data.duration);
+                // The image came with a marks file: its layer, and the marks written while the card is up.
+                if (mps.TryGetMarks(imageName, out sidecar))
+                {
+                    if (mps.contentZoneController != null)
+                        marksAhead = mps.contentZoneController.MarksAhead(data.triggerTime, data.triggerTime + data.duration, data);
+                    marks = MugsTech.Stage.PictureMarkLayer.Create(imageRect);
+                    marks.Begin(sidecar, imageName, tex.width, tex.height, lands: Animated);
+                }
+            }
         }
         else
         {
@@ -211,6 +256,8 @@ public class BigImageCard : ContentCard
         imageRect.localEulerAngles = Vector3.zero;
         canvasGroup.alpha = 0f;
         motionClock = 0f;   // the scroll / push-in runs from here
+        shownAtVoice = MugsTech.Background.TakeLoudness.VoiceTime;   // (the marks fire on the voice's clock: a route keeps to it)
+        routeClock = 0f;
 
         // No card motion in this take's Video style: the image is in place on this frame.
         if (!Animated)
@@ -274,7 +321,7 @@ public class BigImageCard : ContentCard
         int texH = image.texture.height;
 
         bool unchanged = boxW == lastBoxW && boxH == lastBoxH && texW == lastTexW && texH == lastTexH;
-        if (unchanged && !scrolls && !pushesIn)
+        if (unchanged && !scrolls && !pushesIn && marks == null && pointer == null)
             return;
 
         if (!unchanged)
@@ -309,26 +356,118 @@ public class BigImageCard : ContentCard
             }
             // The push-in never runs on a scrolling image, nor on the classic left-3/4 card.
             pushesIn = !scrolls && IsFullWidth && MugsTech.Stage.StagePrefs.PushIn && PicturePushesIn;   // (not after a plain ,Cut)
+
+            PlanRoute(texW, texH);   // (only a ,Scroll page that has marks written for it)
         }
 
         float t = Mathf.Max(0f, motionClock);
         if (scrolls)
         {
-            // (A Video style without motion, or a plain ,Cut: the page goes down in page-down cuts.)
-            float progress = MugsTech.Stage.MediaMotionMath.ScrollProgress(t, motionDuration, visibleShare);
-            if (PageScrollsInSteps)
-                progress = MugsTech.Stage.MediaMotionMath.PageDownProgress(progress,
-                    MugsTech.Stage.MediaMotionMath.PageTravelFrames(visibleShare));
+            float travel = MugsTech.Stage.MediaMotionMath.PageTravelFrames(visibleShare);
+            float progress;
+            if (route != null)
+            {
+                // Marks are written for it: it goes to each instead of from
+                // its top to its bottom over its time.
+                float at = PageScrollsInSteps ? route.PositionPaged(RouteTime()) : route.Position(RouteTime());
+                progress = travel > 0f ? Mathf.Clamp01(at / travel) : 0f;
+            }
+            else
+            {
+                // (A Video style without motion, or a plain ,Cut: the page goes down in page-down cuts.)
+                progress = MugsTech.Stage.MediaMotionMath.ScrollProgress(t, motionDuration, visibleShare);
+                if (PageScrollsInSteps)
+                    progress = MugsTech.Stage.MediaMotionMath.PageDownProgress(progress, travel);
+            }
             image.uvRect = MugsTech.Stage.MediaMotionMath.ScrollUv(visibleShare, progress);
         }
         else if (pushesIn)
             image.uvRect = MugsTech.Stage.MediaMotionMath.PushUv(coverUv,
                 MugsTech.Stage.MediaMotionMath.PushScaleAt(t, motionDuration, MugsTech.Stage.MediaMotionMath.BigImagePushInMax), focus);
+
+        if (marks != null)
+            marks.Step(image.uvRect, new Vector2(boxW, boxH), moreTravelComing: route != null && route.TravelsAfter(RouteTime()));
+        if (pointer != null)
+            pointer.Step(image.uvRect, new Vector2(boxW, boxH), moreTravelComing: route != null && route.TravelsAfter(RouteTime()));
+    }
+
+    /// <summary>A {Point:…} fired while this card is up: the pointer goes on its picture (a new one replaces the one that is up).</summary>
+    public void ShowPointer(MugsTech.Stage.StageTags.PointMarker point, float t)
+    {
+        if (!HasPicture) return;
+        if (pointer == null) pointer = MugsTech.Stage.PicturePointer.Create(imageRect);
+        MugsTech.Stage.PicturePointer.Outcome outcome = pointer.Show(point, t, sidecar, imageName,
+            image.texture.width, image.texture.height, landsAnimated: Animated);
+        MugsTech.Stage.PicturePointer.Report(outcome, point, imageName, t);
+        if (outcome == MugsTech.Stage.PicturePointer.Outcome.Shown)       // on its word: drawn on this frame when its spot is in view
+            pointer.Step(image.uvRect, imageRect.rect.size, moreTravelComing: route != null && route.TravelsAfter(RouteTime()));
+    }
+
+    /// <summary>{Point:End}: takes this card's pointer away. False when it has none up.</summary>
+    public bool EndPointer() => pointer != null && pointer.End();
+
+    // The marks written while this page is up, read ahead: where it stops for
+    // each, and when (planned again whenever the box or the image changes).
+    private void PlanRoute(int texW, int texH)
+    {
+        route = null;
+        bool marksWritten = sidecar != null && marksAhead != null && marksAhead.Count > 0;
+        bool pointsWritten = pointsAhead != null && pointsAhead.Count > 0;
+        if (!scrolls || (!marksWritten && !pointsWritten)) return;
+        float travel = MugsTech.Stage.MediaMotionMath.PageTravelFrames(visibleShare);
+        float origin = float.IsNaN(shownAtVoice) ? cardTime : shownAtVoice;
+        var stops = MediaPresentationSystem.RouteStops(sidecar, marksAhead, pointsAhead, origin, texW, texH,
+                                                       MugsTech.Stage.MediaMotionMath.ScrollUv(visibleShare, 0f), travel);
+        if (stops.Count == 0) return;
+        route = MugsTech.Stage.PageRoute.Plan(travel, stops);
+        Debug.Log($"[Marks] {{BigImage:{imageName},…,Scroll}}: {stops.Count} mark(s) or pointer(s) written for it — the page goes to each instead of " +
+                  $"from its top to its bottom ({route.Describe(lastBoxH)}).");
+    }
+
+    // Seconds since the card showed, for the route: a clock that runs on the
+    // frames and keeps to the voice's when there is one (the marks fire on it;
+    // read directly it moves in audio-buffer steps, and the page would judder).
+    private float RouteTime() => routeClock;
+
+    private void StepOverlayClocks(float dt)
+    {
+        if (marks != null) marks.Advance(dt);
+        if (pointer != null) pointer.Advance(dt);
+        if (marks != null || route != null) StepRouteClock(dt);
+    }
+
+    private void StepRouteClock(float dt)
+    {
+        float voice = MugsTech.Background.TakeLoudness.VoiceTime;
+        routeClock = MugsTech.Stage.PageRoute.FollowVoice(routeClock, dt,
+            !float.IsNaN(voice) && !float.IsNaN(shownAtVoice) ? voice - shownAtVoice : float.NaN);
+    }
+
+    /// <summary>
+    /// A {Mark:"phrase"} fired while this card is up: marks the picture when
+    /// it came with a marks file. False when it didn't (<paramref name="hint"/>
+    /// says so) — the caller then warns as it always did.
+    /// </summary>
+    public bool MarkPicture(string phrase, float t, out string hint)
+    {
+        hint = null;
+        if (marks == null || !marks.HasSidecar || image == null || image.texture == null)
+        {
+            hint = $"the {{BigImage}} that is up, \"{imageName}\", has no {imageName}{MugsTech.Stage.MarkSidecar.Suffix} beside it, so nothing on it can be marked";
+            return false;
+        }
+        MarkResult result = marks.Add(phrase, t);
+        MugsTech.Stage.PictureMarkLayer.Report(result, phrase, imageName, t);
+        if (result == MarkResult.Ok)       // on its word: drawn on this frame when its lines are in view
+            marks.Step(image.uvRect, imageRect.rect.size, moreTravelComing: route != null && route.TravelsAfter(RouteTime()));
+        return true;
     }
 
     void Update()
     {
-        if (motionClock >= 0f) motionClock += Time.deltaTime;
+        if (motionClock < 0f) return;
+        motionClock += Time.deltaTime;
+        StepOverlayClocks(Time.deltaTime);
     }
 
     /// <summary>One frame of the image's motion; public so the self-tests can step it in edit mode.</summary>
@@ -336,6 +475,7 @@ public class BigImageCard : ContentCard
     {
         if (motionClock < 0f) motionClock = 0f;
         motionClock += dt;
+        StepOverlayClocks(dt);
         LateUpdate();
     }
 
@@ -354,6 +494,7 @@ public class BigImageCard : ContentCard
     protected override void OnDestroy()
     {
         base.OnDestroy();
+        if (marks != null) marks.Clear();   // (a mark still waiting for its lines says so)
         if (ownedTexture != null)
         {
             Destroy(ownedTexture);

@@ -210,6 +210,7 @@ namespace MugsTech.Captions
             // MediaPresentationSystem.NextCaptionStop lists the cut to it.
             if (mps.IsPresenterClose) return false;
             if (mps.IsEchoShowing || mps.IsChapterTitleShowing) return false;
+            if (mps.IsEndScreenShowing) return false;   // the closing layout has the frame (NextCaptionStop lists its start)
             if (mps.IsPopShowing || mps.IsNameShowing) return false;   // a Pop holds the frame; a label marks a picture that does
             if (mps.screenTransitionController != null && mps.screenTransitionController.IsBusy) return false;
             return true;

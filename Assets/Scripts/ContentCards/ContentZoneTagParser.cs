@@ -31,7 +31,7 @@ public static class ContentZoneTagParser
     private static readonly Regex StripAllRegex = new Regex(
         @"\{(?:Headline|Excerpt|Quote|Stat):""[^""]*""(?:,""[^""]*"")*(?:,T=\d+(?:\.\d+)?)?,(?:(?:D=)?\d+(?:\.\d+)?|Start)(?:,\s*(?:bigCenter|Win|Loss|NoArrow|Left|Right|Photo=[^,}""]+)){0,2}\}" +
         @"|\{(?:Logo|BRoll):[^,}]+(?:,T=\d+(?:\.\d+)?)?,(?:(?:D=)?\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?\}" +
-        @"|\{(?:Headline|Excerpt|Quote|Stat|Logo|BRoll|Compare|Versus|Document|Timeline|Map|Clipping|Graph):End(?:,T=\d+(?:\.\d+)?)?\}" +
+        @"|\{(?:Headline|Excerpt|Quote|Stat|Logo|BRoll|Compare|Versus|Document|Timeline|Map|Clipping|Graph|Facts):End(?:,T=\d+(?:\.\d+)?)?\}" +
         // {Clipping:"headline","phrase","source"} — one sheet of a clipping run — and any other {Clipping:…} (malformed).
         @"|\{Clipping:[^}\n]*\}" +
         // {Mark:"phrase"} — and any other {Mark:…} (malformed).
@@ -39,6 +39,9 @@ public static class ContentZoneTagParser
         // {Graph:"title","label=value;…","source",duration|Start[,Bars|,Line|,Share][,Cropped]} — and any other {Graph:…}.
         @"|\{Graph:""[^""]*""(?:,""[^""]*""){2}(?:,T=\d+(?:\.\d+)?)?,(?:(?:D=)?\d+(?:\.\d+)?|Start)(?:,\s*(?:Bars|Line|Share))?(?:,\s*Cropped)?\}" +
         @"|\{Graph:[^}\n]*\}" +
+        // {Facts:"title","label=value;…","source",duration|Start[,Left|,Right]} — and any other {Facts:…}.
+        @"|\{Facts:""[^""]*""(?:,""[^""]*""){2}(?:,T=\d+(?:\.\d+)?)?,(?:(?:D=)?\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?\}" +
+        @"|\{Facts:[^}\n]*\}" +
         // {Compare:"value A","label A","value B","label B","source",duration|Start[,Left|,Right]}
         // — and, after it, any other {Compare:…} (malformed: stripped, warned, skipped).
         @"|\{Compare:""[^""]*""(?:,""[^""]*""){4}(?:,T=\d+(?:\.\d+)?)?,(?:(?:D=)?\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?\}" +
@@ -102,7 +105,7 @@ public static class ContentZoneTagParser
     // — closes the matching held card ({Tag:...,Start}), the same in-tag/out-tag
     // principle as {Black:Start}…{Black:End} and {BigText:LINE}…{BigText:End}.
     private static readonly Regex CardEndRegex = new Regex(
-        @"\{(Headline|Excerpt|Quote|Stat|Logo|BRoll|Compare|Versus|Document|Timeline|Map|Clipping|Graph):End(?:,T=(\d+(?:\.\d+)?))?\}");
+        @"\{(Headline|Excerpt|Quote|Stat|Logo|BRoll|Compare|Versus|Document|Timeline|Map|Clipping|Graph|Facts):End(?:,T=(\d+(?:\.\d+)?))?\}");
 
     // {Compare:"value A","label A","value B","label B","source",duration|Start[,Left|,Right]}
     private static readonly Regex CompareRegex = new Regex(
@@ -162,6 +165,12 @@ public static class ContentZoneTagParser
     private static readonly Regex GraphRegex = new Regex(
         @"\{Graph:""([^""]+)"",""([^""]*)"",""([^""]*)""(?:,T=(\d+(?:\.\d+)?))?,(?:D=)?(\d+(?:\.\d+)?|Start)(?:,\s*(Bars|Line|Share))?(?:,\s*(Cropped))?\}");
     private static readonly Regex GraphAnyRegex = new Regex(@"\{Graph:(?!End\b)[^}\n]*\}");
+
+    // {Facts:"title","label=value;…","source",duration|Start[,Left|,Right]} — a side
+    // card. The title may not be empty; the source may.
+    private static readonly Regex FactsRegex = new Regex(
+        @"\{Facts:""([^""]+)"",""([^""]*)"",""([^""]*)""(?:,T=(\d+(?:\.\d+)?))?,(?:D=)?(\d+(?:\.\d+)?|Start)(?:,\s*(Left|Right))?\}");
+    private static readonly Regex FactsAnyRegex = new Regex(@"\{Facts:(?!End\b)[^}\n]*\}");
 
     // {Map:"region","countries","caption","source",duration|Start[,Left|,Right]}
     private static readonly Regex MapRegex = new Regex(
@@ -243,6 +252,7 @@ public static class ContentZoneTagParser
         ExtractClippings(script, audioDuration, totalCleanChars, events);
         ExtractMarks(script, audioDuration, totalCleanChars, events);
         ExtractGraphs(script, audioDuration, totalCleanChars, events);
+        ExtractFacts(script, audioDuration, totalCleanChars, events);
 
         // Which {Timeline:…} nodes, Span and End belong to a ",Wide" run
         // (they become TimelineWide events — a fullscreen card, so Center
@@ -937,6 +947,51 @@ public static class ContentZoneTagParser
             Debug.LogWarning($"[Card] Graph {Quote(match.Value)} isn't valid — it needs three quoted fields (a non-empty title, " +
                              "the points as label=value joined with ;, the source), then a duration or Start, then an optional " +
                              ",Bars / ,Line / ,Share, then an optional ,Cropped. Skipped.");
+        }
+    }
+
+    // {Facts:…} → the fact sheet, a side card. What its rows field leaves out
+    // (a piece that isn't Label=Value, a sixth row) is said once, quoting the
+    // tag; a tag with no row at all, or a malformed one, is skipped.
+    private static void ExtractFacts(string script, float audioDuration, int totalCleanChars, List<ContentCardEvent> events)
+    {
+        var taken = new HashSet<int>();
+        foreach (Match match in FactsRegex.Matches(script))
+        {
+            taken.Add(match.Index);
+            float time = ResolveTriggerTime(script, match.Index, match.Groups[4], audioDuration, totalCleanChars);
+            var fields = new[] { match.Groups[1].Value, match.Groups[2].Value, match.Groups[3].Value };
+
+            FactsMath.Data data = FactsMath.Parse(fields[1]);
+            foreach (string note in data.Notes)
+                Debug.LogWarning($"[Card] Facts {Quote(match.Value)} at {time:F2}s: {note}.");
+            if (!data.Ok)
+            {
+                Debug.LogWarning($"[Card] Facts {Quote(match.Value)} at {time:F2}s has no row to show. Skipped.");
+                continue;
+            }
+
+            events.Add(new ContentCardEvent
+            {
+                cut = CutAt(match),
+                triggerTime = time,
+                cardType = ContentCardType.Facts,
+                primaryText = fields[0],
+                secondaryText = fields[1],
+                tertiaryText = fields[2],
+                fields = fields,
+                duration = ParseDuration(match.Groups[5].Value),
+                entryDirectionOverride = ParseSide(match.Groups[6]),
+            });
+            Debug.Log($"  Facts at {time:F2}s: \"{fields[0]}\" ({data.Rows.Count} row{(data.Rows.Count == 1 ? "" : "s")})");
+        }
+
+        foreach (Match match in FactsAnyRegex.Matches(script))
+        {
+            if (taken.Contains(match.Index)) continue;
+            Debug.LogWarning($"[Card] Facts {Quote(match.Value)} isn't valid — it needs three quoted fields (a non-empty title, " +
+                             "the rows as Label=Value joined with ;, the source), then a duration or Start, then an optional " +
+                             ",Left/,Right. Skipped.");
         }
     }
 

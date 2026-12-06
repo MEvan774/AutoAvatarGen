@@ -28,7 +28,7 @@ namespace MugsTech.Style
     {
         /// <summary>The content cards (ContentZoneTagParser), the {…:End} edges, marks and strikes included.</summary>
         public const string CardFamilies =
-            "Headline|Excerpt|Quote|Stat|Logo|BRoll|Compare|Versus|Document|Timeline|Map|Graph|Clipping|Mark|BigMedia|BigText|BigImage";
+            "Headline|Excerpt|Quote|Stat|Logo|BRoll|Compare|Versus|Document|Timeline|Map|Graph|Facts|Clipping|Mark|BigMedia|BigText|BigImage";
 
         /// <summary>{Image:} and {Video:} (MediaPresentationSystem.ParseMediaMarkers).</summary>
         public const string MediaFamilies = "Image|Video";

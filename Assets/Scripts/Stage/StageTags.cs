@@ -58,8 +58,161 @@ namespace MugsTech.Stage
         static readonly Regex PopEnd = new Regex(@"\{Pop:End" + Time + @"\}");
         static readonly Regex PopAny = new Regex(@"\{Pop:[^}\n]*\}");
 
+        // {Point:"phrase"[,Circle]} / {Point:x,y[,Circle]} / {Point:End} — the pointer (stamped: ",T=…" last).
+        const string Number = @"(\d+(?:\.\d+)?)";
+        static readonly Regex PointPhrase = new Regex(@"\{Point:""([^""]+)""(?:,\s*(Circle))?" + Time + @"\}");
+        static readonly Regex PointAt = new Regex(@"\{Point:" + Number + @",\s*" + Number + @"(?:,\s*(Circle))?" + Time + @"\}");
+        static readonly Regex PointEnd = new Regex(@"\{Point:End" + Time + @"\}");
+        static readonly Regex PointAny = new Regex(@"\{Point:[^}\n]*\}");
+
+        public static bool HasPoints(string script) => script != null && script.IndexOf("{Point:", StringComparison.Ordinal) >= 0;
+
+        /// <summary>
+        /// One {Point:…}: an arrow — or, with ",Circle", a ring — at one spot of
+        /// the picture or clip that is up. The spot is a phrase of the picture's
+        /// marks file (<see cref="MarkSidecar"/>) or a place given in percent of
+        /// the WHOLE picture (x across, y down). {Point:End} takes it away.
+        /// </summary>
+        public sealed class PointMarker
+        {
+            public float Time;
+            public bool Ends;           // {Point:End}
+            public string Phrase;       // null: the place is X, Y
+            public float X, Y;          // percent of the whole picture, 0–100
+            public bool Circle;
+
+            public bool AtPhrase => Phrase != null;
+
+            /// <summary>The tag as it was written (for the log).</summary>
+            public string Written =>
+                Ends ? "{Point:End}"
+                     : "{Point:" + (AtPhrase ? "\"" + Phrase + "\"" : X.ToString("0.##", CultureInfo.InvariantCulture) + "," + Y.ToString("0.##", CultureInfo.InvariantCulture)) +
+                       (Circle ? ",Circle}" : "}");
+        }
+
+        /// <summary>Every {Point:…} of the script, in order, and the script without them.</summary>
+        public static Parsed<PointMarker> ParsePoints(string script, float audioDuration)
+        {
+            var result = new Parsed<PointMarker> { Script = script ?? "" };
+            if (!HasPoints(script)) return result;
+
+            int total = Math.Max(1, PointAny.Replace(script, "").Length);
+            foreach (Match any in PointAny.Matches(script))
+            {
+                string tag = any.Value;
+                float fallback = (float)PointAny.Replace(script.Substring(0, any.Index), "").Length / total * audioDuration;
+
+                Match end = PointEnd.Match(tag);
+                if (end.Success && end.Length == tag.Length)
+                {
+                    result.Markers.Add(new PointMarker { Time = TimeOf(end.Groups[1], fallback), Ends = true });
+                    continue;
+                }
+
+                Match phrase = PointPhrase.Match(tag);
+                if (phrase.Success && phrase.Length == tag.Length && phrase.Groups[1].Value.Trim().Length > 0)
+                {
+                    result.Markers.Add(new PointMarker
+                    {
+                        Time = TimeOf(phrase.Groups[3], fallback), Phrase = phrase.Groups[1].Value, Circle = phrase.Groups[2].Success,
+                    });
+                    continue;
+                }
+
+                Match at = PointAt.Match(tag);
+                if (at.Success && at.Length == tag.Length)
+                {
+                    float x = ParseFloat(at.Groups[1].Value), y = ParseFloat(at.Groups[2].Value);
+                    if (x <= 100f && y <= 100f)
+                    {
+                        result.Markers.Add(new PointMarker { Time = TimeOf(at.Groups[4], fallback), X = x, Y = y, Circle = at.Groups[3].Success });
+                        continue;
+                    }
+                    result.Warnings.Add($"Point {Quote(tag)}: the place is given in percent of the picture — 0 to 100 across, 0 to 100 down. Skipped.");
+                    continue;
+                }
+
+                result.Warnings.Add($"Point {Quote(tag)} isn't valid — it is {{Point:\"phrase\"}} (a sentence of the picture's marks file) or " +
+                                    "{Point:x,y} (percent across, percent down), each with an optional ,Circle; or {Point:End}. Skipped.");
+            }
+            result.Script = PointAny.Replace(script, "");
+            return result;
+        }
+
         public static bool HasNames(string script) => script != null && script.IndexOf("{Name:", StringComparison.Ordinal) >= 0;
         public static bool HasPops(string script) => script != null && script.IndexOf("{Pop:", StringComparison.Ordinal) >= 0;
+
+        // ---- {EndScreen:N} -----------------------------------------------------------
+        // The script's LAST tag: a held closing layout for N seconds once the
+        // voice has ended (EndScreenMath). As authored — {EndScreen:15} — and as
+        // the TTS pipeline stamps it — {EndScreen:15,T=…}.
+
+        public sealed class EndScreenMarker
+        {
+            public float Time;          // its stamp; the audio's end when it has none
+            public float Seconds;       // as the take uses them: 5 to 20
+            public float Written;       // as written
+        }
+
+        static readonly Regex EndScreenTag = new Regex(@"^\{EndScreen:(\d+(?:\.\d+)?|\.\d+)(?:,T=(\d+(?:\.\d+)?))?\}$");
+        static readonly Regex EndScreenAny = new Regex(@"\{EndScreen[^{}\n]*\}");
+        static readonly Regex AnyTagAfter = new Regex(@"\{[^{}\n]*\}");
+        static readonly Regex DirectionOrHeading = new Regex(@"\[[^\]\n]*\]|^[ \t]*##[^\n]*$", RegexOptions.Multiline);
+        static readonly Regex SpokenWord = new Regex(@"[^\s]+");
+
+        public static bool HasEndScreen(string script) => script != null && script.IndexOf("{EndScreen", StringComparison.Ordinal) >= 0;
+
+        /// <summary>
+        /// The script's {EndScreen:N} (none, or one) and the script without it.
+        /// The first valid one counts. Its seconds are clamped to YouTube's 5–20.
+        /// It must be the last tag: every tag written after it is removed and
+        /// ignored (a second {EndScreen} too); words written after it stay —
+        /// they are in the voice, and the end screen starts when the voice has
+        /// ended whatever follows the tag. Each of those is a warning.
+        /// </summary>
+        public static Parsed<EndScreenMarker> ParseEndScreen(string script, float audioDuration)
+        {
+            var result = new Parsed<EndScreenMarker> { Script = script ?? "" };
+            if (!HasEndScreen(script)) return result;
+
+            Match tag = null, valid = null;
+            foreach (Match any in EndScreenAny.Matches(script))
+            {
+                Match m = EndScreenTag.Match(any.Value);
+                if (m.Success) { tag = any; valid = m; break; }
+                result.Warnings.Add($"{any.Value} isn't valid — an end screen is written {{EndScreen:15}}, " +
+                                    $"{EndScreenMath.MinSeconds:0} to {EndScreenMath.MaxSeconds:0} seconds. Ignored.");
+            }
+            if (tag == null)
+            {
+                result.Script = EndScreenAny.Replace(script, "");
+                return result;
+            }
+
+            float written = float.Parse(valid.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture);
+            float seconds = EndScreenMath.Clamp(written, out bool clamped);
+            if (clamped)
+                result.Warnings.Add($"{{EndScreen:{valid.Groups[1].Value}}} — an end screen is {EndScreenMath.MinSeconds:0} to " +
+                                    $"{EndScreenMath.MaxSeconds:0} seconds (what YouTube takes); {seconds:0.##} s is used.");
+            float time = valid.Groups[2].Success
+                ? float.Parse(valid.Groups[2].Value, NumberStyles.Float, CultureInfo.InvariantCulture)
+                : audioDuration;
+            result.Markers.Add(new EndScreenMarker { Time = time, Seconds = seconds, Written = written });
+
+            string before = script.Substring(0, tag.Index);
+            string after = script.Substring(tag.Index + tag.Length);
+            int tagsAfter = AnyTagAfter.Matches(after).Count;
+            int wordsAfter = SpokenWord.Matches(DirectionOrHeading.Replace(AnyTagAfter.Replace(after, " "), " ")).Count;
+            if (tagsAfter > 0)
+                result.Warnings.Add($"{tagsAfter} tag{(tagsAfter == 1 ? " is" : "s are")} written after {{EndScreen}} — it must be the script's last tag. " +
+                                    (tagsAfter == 1 ? "It is ignored." : "They are ignored."));
+            if (wordsAfter > 0)
+                result.Warnings.Add($"{wordsAfter} spoken word{(wordsAfter == 1 ? " is" : "s are")} written after {{EndScreen}} — " +
+                                    "they are still in the voice, and the end screen starts when the voice has ended.");
+
+            result.Script = EndScreenAny.Replace(before, "") + AnyTagAfter.Replace(after, "");
+            return result;
+        }
 
         /// <summary>Every {Name:…} of the script, in order, and the script without them.</summary>
         public static Parsed<NameMarker> ParseNames(string script, float audioDuration)

@@ -602,6 +602,37 @@ public class AutomationRunner : MonoBehaviour
               .Append(", \"totalSeconds\": ").Append(F(onStage.HoldSeconds))
               .Append(", \"longestSeconds\": ").Append(F(onStage.LongestHoldSeconds))
               .Append("},\n");
+        // The standing chapter label (main menu: Show chapter titles = Title + label):
+        // whether this take had it, and for how long it was on the frame.
+        sb.Append("  \"chapterLabel\": {")
+          .Append("\"enabled\": ").Append(ChapterTitles.LabelReport.Enabled ? "true" : "false")
+          .Append(", \"shownSeconds\": ").Append(F(ChapterTitles.LabelReport.ShownSeconds))
+          .Append("},\n");
+        // The end screen ({EndScreen:N}): when it started (voice time), for how
+        // long the take was held open for it, and where its empty slots are —
+        // as shares of the frame, x from the left and y from the top, each the
+        // YouTube element it is for — so the upload notes can say where to put them.
+        if (!MugsTech.Stage.EndScreenReport.Shown)
+            sb.Append("  \"endScreen\": null,\n");
+        else
+        {
+            sb.Append("  \"endScreen\": {")
+              .Append("\"start\": ").Append(F(MugsTech.Stage.EndScreenReport.Start))
+              .Append(", \"seconds\": ").Append(F(MugsTech.Stage.EndScreenReport.Seconds))
+              .Append(", \"slots\": [");
+            for (int i = 0; i < MugsTech.Stage.EndScreenReport.Slots.Count; i++)
+            {
+                var slot = MugsTech.Stage.EndScreenReport.Slots[i];
+                if (i > 0) sb.Append(", ");
+                sb.Append("{\"kind\": ").Append(JsonStr(slot.Kind))
+                  .Append(", \"x\": ").Append(slot.Element.x.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture))
+                  .Append(", \"y\": ").Append(slot.Element.y.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture))
+                  .Append(", \"w\": ").Append(slot.Element.width.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture))
+                  .Append(", \"h\": ").Append(slot.Element.height.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture))
+                  .Append("}");
+            }
+            sb.Append("]},\n");
+        }
         // The thumbnail echo ({Echo:…}; MugsTech.Echo.EchoOverlay): what it said,
         // whether it showed from the first frame, its size, what ended it, and
         // any warning (a second Echo, over five words, an accent not in it).
@@ -690,6 +721,27 @@ public class AutomationRunner : MonoBehaviour
               .Append(" }");
         }
         sb.Append(pauses.Count > 0 ? "\n  ],\n" : "],\n");
+
+        // {Mark:"phrase"} tags that marked a PICTURE (a screenshot that came
+        // with a marks file — MugsTech.Stage.MarkSidecar; marks on a text card
+        // are not listed): voice seconds when the tag fired, the phrase as
+        // written, the picture, and how long the highlight waited for its
+        // lines to be in view (0 when it landed on its word). "shown": false —
+        // the picture went before they were.
+        sb.Append("  \"marks\": [");
+        var pictureMarks = MugsTech.Stage.PictureMarkLog.Entries;
+        for (int i = 0; i < pictureMarks.Count; i++)
+        {
+            var m = pictureMarks[i];
+            sb.Append(i == 0 ? "\n" : ",\n");
+            sb.Append("    { \"time\": ").Append(F(m.Time))
+              .Append(", \"phrase\": ").Append(JsonStr(m.Phrase))
+              .Append(", \"picture\": ").Append(JsonStr(m.Picture))
+              .Append(", \"waitedSeconds\": ").Append(F(m.WaitedSeconds))
+              .Append(", \"shown\": ").Append(m.Shown ? "true" : "false")
+              .Append(" }");
+        }
+        sb.Append(pictureMarks.Count > 0 ? "\n  ],\n" : "],\n");
 
         // {Mood:X} changes as they happened (BackgroundStyleManager): seconds on
         // the voice clock, the script's mood name, and whether it was snapped in

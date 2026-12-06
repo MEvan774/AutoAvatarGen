@@ -157,6 +157,8 @@ namespace MugsTech.Style
 
         /// <summary>A corner radius: Classic's, or square in the paint look.</summary>
         public int CornerRadius(int classic) => PaintLook ? 0 : classic;
+        /// <summary>The width of a frame drawn round something: Classic's, or the style's own outline.</summary>
+        public float OutlineOr(float classic) => PaintLook ? OutlinePx : classic;
         /// <summary>A shadow's colour: Classic's, or the same with no alpha where nothing casts a shadow.</summary>
         public Color Shadow(Color classic) => CastsShadows ? classic : new Color(classic.r, classic.g, classic.b, 0f);
         /// <summary>A card's fill.</summary>

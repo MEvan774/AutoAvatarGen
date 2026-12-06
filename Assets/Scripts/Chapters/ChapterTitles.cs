@@ -62,6 +62,177 @@ public static class ChapterTitles
     }
 
     // =========================================================================
+    // The standing label (main menu: Off / Title / Title + label)
+    // =========================================================================
+
+    /// <summary>
+    /// The label's own stored value, beside <see cref="ShowPrefKey"/> — which
+    /// keeps its two values, so a saved "on" means Title in every build (a
+    /// third value in that key would read as Off in a build that asks "== 1").
+    /// 1 = the title settles into a label; absent / anything else = it leaves.
+    /// </summary>
+    public const string LabelPrefKey = "AutoAvatarGen.ChapterLabel";
+
+    public enum Mode { Off, Title, TitleAndLabel }
+
+    /// <summary>What the two stored values mean together. No label without titles.</summary>
+    public static Mode ModeOf(int showPref, int labelPref) =>
+        showPref != 1 ? Mode.Off : labelPref == 1 ? Mode.TitleAndLabel : Mode.Title;
+
+    /// <summary>The two values a mode is stored as.</summary>
+    public static void PrefsFor(Mode mode, out int showPref, out int labelPref)
+    {
+        showPref = mode == Mode.Off ? 0 : 1;
+        labelPref = mode == Mode.TitleAndLabel ? 1 : 0;
+    }
+
+    /// <summary>The row's next (step +1) or previous (−1) choice, wrapping.</summary>
+    public static Mode Step(Mode mode, int step) => (Mode)((((int)mode + step) % 3 + 3) % 3);
+
+    public static string ModeName(Mode mode) =>
+        mode == Mode.Off ? "Off" : mode == Mode.Title ? "Title" : "Title + label";
+
+    /// <summary>The main menu's choice; default Title (today's behaviour).</summary>
+    public static Mode CurrentMode
+    {
+        get => ModeOf(PlayerPrefs.GetInt(ShowPrefKey, 1), PlayerPrefs.GetInt(LabelPrefKey, 0));
+        set
+        {
+            PrefsFor(value, out int show, out int label);
+            PlayerPrefs.SetInt(ShowPrefKey, show);
+            PlayerPrefs.SetInt(LabelPrefKey, label);
+            PlayerPrefs.Save();
+        }
+    }
+
+    // ---- The label's look: the creator's pick from a sheet (2026-12-06): top left, small, 60 % ----
+    /// <summary>In from the frame's top and left edges, as a share of each.</summary>
+    public const float LabelInset = 0.04f;
+    /// <summary>Its capitals' height as a share of the frame's height (the title's are 3 %).</summary>
+    public const float LabelCapShare = 0.022f;
+    /// <summary>Its strength: the title's white and shadow at this alpha.</summary>
+    public const float LabelStrength = 0.6f;
+    /// <summary>A title standing at the left shrinks into the corner over this long, in place of its fade-out.</summary>
+    public const float SettleSeconds = 0.5f;
+    /// <summary>The label comes (back) onto a free frame over this long. It leaves at once.</summary>
+    public const float LabelReturnSeconds = 0.3f;
+    /// <summary>
+    /// The label comes (back) only onto a frame that will stay free at least
+    /// this long: between two things that take the frame a second apart it
+    /// would blink in and out (on the first take it did, for 0.9 s between a
+    /// clipping run and a clip).
+    /// </summary>
+    public const float LabelMinStaySeconds = 2.0f;
+
+    /// <summary>
+    /// A scripted thing whose time has just passed may not be on the frame
+    /// yet — a picture written under a {Position:Off} waits for the stage, a
+    /// card for Mugs to land (up to 1.25 s) — so for this long after its time
+    /// it still counts as about to take the frame (on the second take the
+    /// label came up for five frames in exactly that wait, before a clip).
+    /// </summary>
+    public const float LabelLookBackSeconds = 1.5f;
+
+    /// <summary>
+    /// True when the label may be on the frame now: the frame is free, and —
+    /// unless the label is up already — it will stay free for
+    /// <see cref="LabelMinStaySeconds"/> (<paramref name="secondsUntilTaken"/>:
+    /// until the next scripted thing that takes the frame, or the chapter's end).
+    /// </summary>
+    public static bool LabelMayShow(bool free, float visibility, float secondsUntilTaken) =>
+        free && (visibility > 0f || secondsUntilTaken >= LabelMinStaySeconds);
+
+    /// <summary>The title's own time before it would start to fade: where a settle starts.</summary>
+    public static float TitlePhaseSeconds => FadeInSeconds + HoldSeconds;
+
+    /// <summary>The title block's scale as a label: its capitals at <see cref="LabelCapShare"/> of the frame.</summary>
+    public static float LabelScale(float frameHeightPx, float titleCapPx) =>
+        LabelCapShare * frameHeightPx / Mathf.Max(1f, titleCapPx);
+
+    /// <summary>The label's rect (frame-normalised) for a block of this size as a title.</summary>
+    public static Rect LabelRect(float titleWidth, float titleHeight, float scale) =>
+        new Rect(LabelInset, LabelInset, titleWidth * scale, titleHeight * scale);
+
+    /// <summary>How far a settle has come, 0..1, at <paramref name="age"/> seconds into it.</summary>
+    public static float SettleAt(float age) => Smooth(age / SettleSeconds);
+
+    /// <summary>
+    /// The settle is for a title that stands at the left: it shrinks into the
+    /// corner beside it. From the centre or the right it would sweep across
+    /// the top of the frame, so that title leaves as it always did and the
+    /// label comes up in the corner after it.
+    /// </summary>
+    public static bool SettlesInPlace(Side titleSide) => titleSide == Side.Left;
+
+    /// <summary>What can take the frame from the label. It is back when all are gone.</summary>
+    public struct LabelBlockers
+    {
+        public bool Black;            // a {Black}
+        public bool Transition;       // a transition's cover is on its way in or out
+        public bool FullScreenCard;   // BigText, Versus, a ,bigCenter headline, …
+        public bool FullFrameMedia;   // an {Image:} / {Video:} that has the frame (an X post too)
+        public bool CloseUp;          // {Zoom:ExtremeIn} held, or its cut is frames away
+        public bool CloseStance;      // {Position:Close…}: his head is in that corner
+        public bool Echo;             // the {Echo} line lies across the top band
+        public bool Pop;              // a {Pop} softens the whole frame under it
+        public bool Handover;         // {Position:…,Over}: the frame is dimmed under him
+        public bool EndScreen;        // {EndScreen}: the closing layout has the frame, to the take's end
+        public string Obstacle;       // what stands in the corner (Mugs, a card, a held image), or null
+    }
+
+    /// <summary>Why the label is off the frame now, or null when it may show.</summary>
+    public static string LabelHiddenBy(LabelBlockers b)
+    {
+        if (b.Black) return "{Black}";
+        if (b.Transition) return "a {Transition}";
+        if (b.FullScreenCard) return "a full-screen card";
+        if (b.FullFrameMedia) return "a full-frame picture or clip";
+        if (b.CloseUp) return "the {Zoom:ExtremeIn} close-up";
+        if (b.CloseStance) return "a close stance";
+        if (b.Echo) return "the {Echo} line";
+        if (b.Pop) return "a {Pop}";
+        if (b.Handover) return "a handover's dim";
+        if (b.EndScreen) return "the end screen";
+        if (!string.IsNullOrEmpty(b.Obstacle)) return b.Obstacle + " is in that corner";
+        return null;
+    }
+
+    /// <summary>
+    /// How much of the label is there (0..1 of its strength) from frame to
+    /// frame, and for how long it has been on the frame. It leaves at once —
+    /// nothing that takes the frame is ever drawn under it — and comes back
+    /// over <see cref="LabelReturnSeconds"/>.
+    /// </summary>
+    public sealed class LabelClock
+    {
+        public float Visibility { get; private set; }
+        /// <summary>Seconds it was on the frame at half its strength or more.</summary>
+        public float ShownSeconds { get; private set; }
+
+        public void Step(float dt, bool free)
+        {
+            dt = Mathf.Max(0f, dt);
+            Visibility = free ? Mathf.Min(1f, Visibility + dt / LabelReturnSeconds) : 0f;
+            if (Visibility >= 0.5f) ShownSeconds += dt;
+        }
+
+        /// <summary>It is up already (a title that settled): no fade-in.</summary>
+        public void StartShown() => Visibility = 1f;
+        /// <summary>A new label: it comes in from nothing.</summary>
+        public void StartHidden() => Visibility = 0f;
+    }
+
+    /// <summary>This take's label, for the result JSON (stays after the scene).</summary>
+    public static class LabelReport
+    {
+        public static bool Enabled { get; private set; }
+        public static float ShownSeconds { get; private set; }
+        public static void Reset() { Enabled = false; ShownSeconds = 0f; }
+        public static void Begin() { Enabled = true; ShownSeconds = 0f; }
+        public static void Set(float shownSeconds) => ShownSeconds = shownSeconds;
+    }
+
+    // =========================================================================
     // What shows
     // =========================================================================
 

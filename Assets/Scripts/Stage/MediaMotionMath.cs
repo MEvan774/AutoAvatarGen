@@ -410,6 +410,70 @@ namespace MugsTech.Stage
         public static float PostSecondsNeeded(float travelFrames) =>
             travelFrames > 0f ? travelFrames / PostReadableScrollPerSecond : 0f;
 
+        // ---- Marks on a picture ---------------------------------------------------------
+        //
+        // A mark is given in the picture's own pixels, x and y from its
+        // TOP-left (its sidecar: MarkSidecar). On any frame the display shows
+        // exactly the uvRect window of the texture stretched over its rect —
+        // whatever set that window: cover, the kept top, a scroll, the push-in,
+        // a post's own bounds. So ONE function places a mark under every one of
+        // them, and it stays on its words while the picture moves. Rectangles
+        // "on the display" are in the display's own units: x from its left
+        // edge, y DOWN from its top edge.
+
+        /// <summary>
+        /// A rectangle of the picture (pixels, from its top-left) → where it
+        /// is on the display that shows <paramref name="uv"/> of that picture.
+        /// It may lie partly or wholly outside the display: see
+        /// <see cref="ClipToDisplay"/> and <see cref="FullyInView"/>.
+        /// </summary>
+        public static Rect PictureToDisplay(Rect pixels, float imageWidth, float imageHeight, Rect uv,
+                                            float displayWidth, float displayHeight)
+        {
+            if (imageWidth <= 0f || imageHeight <= 0f || uv.width <= 0f || uv.height <= 0f) return new Rect(0f, 0f, 0f, 0f);
+            float u0 = pixels.xMin / imageWidth, u1 = pixels.xMax / imageWidth;
+            float vTop = 1f - pixels.yMin / imageHeight, vBottom = 1f - pixels.yMax / imageHeight;
+            float x0 = (u0 - uv.xMin) / uv.width * displayWidth, x1 = (u1 - uv.xMin) / uv.width * displayWidth;
+            float y0 = (uv.yMax - vTop) / uv.height * displayHeight, y1 = (uv.yMax - vBottom) / uv.height * displayHeight;
+            return Rect.MinMaxRect(x0, y0, x1, y1);
+        }
+
+        /// <summary>The part of a rectangle on the display that is inside it (zero-sized when none is).</summary>
+        public static Rect ClipToDisplay(Rect onDisplay, float displayWidth, float displayHeight)
+        {
+            float x0 = Mathf.Clamp(onDisplay.xMin, 0f, displayWidth), x1 = Mathf.Clamp(onDisplay.xMax, 0f, displayWidth);
+            float y0 = Mathf.Clamp(onDisplay.yMin, 0f, displayHeight), y1 = Mathf.Clamp(onDisplay.yMax, 0f, displayHeight);
+            return Rect.MinMaxRect(x0, y0, x1, y1);
+        }
+
+        /// <summary>True when a rectangle on the display lies wholly inside it (within <paramref name="tolerance"/>).</summary>
+        public static bool FullyInView(Rect onDisplay, float displayWidth, float displayHeight, float tolerance = 1f) =>
+            onDisplay.width > 0f && onDisplay.height > 0f &&
+            onDisplay.xMin >= -tolerance && onDisplay.yMin >= -tolerance &&
+            onDisplay.xMax <= displayWidth + tolerance && onDisplay.yMax <= displayHeight + tolerance;
+
+        /// <summary>A page that scrolls to a mark brings its lines to this far down the frame.</summary>
+        public const float MarkRestsAt = 0.40f;
+
+        /// <summary>
+        /// How far down a scrolling page a row of the picture is, in slot
+        /// heights below the top edge of the window the page STARTS on
+        /// (<paramref name="uvAtTop"/>: its uvRect at progress 0). The same
+        /// unit every scroll's travel is in (<see cref="PageTravelFrames"/>,
+        /// <see cref="PostLayout.TravelFrames"/>).
+        /// </summary>
+        public static float PageOffsetOf(float pixelY, float imageHeight, Rect uvAtTop) =>
+            imageHeight > 0f && uvAtTop.height > 0f ? (uvAtTop.yMax - (1f - pixelY / imageHeight)) / uvAtTop.height : 0f;
+
+        /// <summary>
+        /// Where the page stops for that row: the scroll position (slot
+        /// heights down from its start, 0 … <paramref name="travelFrames"/>)
+        /// that puts it <see cref="MarkRestsAt"/> of the way down the frame —
+        /// as near as the page's two ends allow.
+        /// </summary>
+        public static float RouteStopFor(float pageOffsetFrames, float travelFrames) =>
+            Mathf.Clamp(pageOffsetFrames - MarkRestsAt, 0f, Mathf.Max(0f, travelFrames));
+
         /// <summary>
         /// The rectangle of an image that isn't see-through, in pixels, x and y
         /// from its TOP-left. <paramref name="pixels"/> in Unity's order (rows

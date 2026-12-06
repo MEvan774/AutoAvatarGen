@@ -24,6 +24,18 @@ using TMPro;
 ///
 /// Sort order 31500: above side cards (30000) and fullscreen cards (31000),
 /// below transitions and {Black} (32000).
+///
+/// <b>Title + label</b> (the main menu's third choice; <see cref="ChapterTitles.Mode"/>):
+/// when a title has had its time it does not leave — the same block, scaled
+/// down and at part strength, stands in the top left corner until the next
+/// chapter's title takes its place. A title at the left shrinks into the
+/// corner beside it; one at the centre or the right leaves as it always did
+/// and the label comes up in the corner after it (so does the label of a
+/// title that was hidden early, or found no spot). The label is off the
+/// frame — at once — under anything that takes the frame
+/// (<see cref="ChapterTitles.LabelBlockers"/>) and fades back after. It is not
+/// an event: <see cref="IsShowing"/> is the TITLE's time only, exactly as long
+/// as without a label, so captions and the camera never notice it.
 /// </summary>
 public class ChapterTitleController : MonoBehaviour
 {
@@ -65,6 +77,25 @@ public class ChapterTitleController : MonoBehaviour
     float lastCardSeenAtClock;
     float pxToNormX = 1f / 1920f, pxToNormY = 1f / 1080f;
 
+    // The standing label (Title + label)
+    enum LabelPhase { None, Settling, Standing }
+    bool labelMode;
+    LabelPhase labelPhase;
+    Chapter labelChapter;
+    ChapterTitles.Side titleSide;
+    Vector2 blockPxNow;                 // the block's size as a title, canvas px
+    float settleStartClock;
+    Vector2 settleFrom, settleTo;
+    float labelScale = 1f;
+    readonly ChapterTitles.LabelClock labelClock = new ChapterTitles.LabelClock();
+    string labelHiddenBy;               // why it is off the frame (null: it shows)
+    bool settleRefused;                 // this title fades out instead of settling (the frame is taken too soon)
+    bool labelStateLogged;
+    SpriteRenderer[] mugsRenderers;
+    float mugsRenderersAtClock = -10f;
+    readonly Dictionary<Sprite, Rect> outlineCache = new Dictionary<Sprite, Rect>();
+    static readonly Vector3[] s_Corners = new Vector3[4];
+
     // =====================================================================
     // Creation
     // =====================================================================
@@ -98,6 +129,13 @@ public class ChapterTitleController : MonoBehaviour
         c.mps = mps;
         c.voice = voice;
         c.timestampCount = stamps.Count;
+        c.labelMode = ChapterTitles.CurrentMode == ChapterTitles.Mode.TitleAndLabel;
+        if (c.labelMode)
+        {
+            ChapterTitles.LabelReport.Begin();
+            Debug.Log($"[Chapter] Title + label: each title settles into a label, top left " +
+                      $"(capitals {ChapterTitles.LabelCapShare:P1} of the frame's height, {ChapterTitles.LabelStrength:P0} strength).");
+        }
 
         var times = new List<float>();
         if (transitions != null) foreach (var t in transitions) times.Add(t.triggerTime);
@@ -230,12 +268,19 @@ public class ChapterTitleController : MonoBehaviour
         if (current != null) Tick(now);
     }
 
+    // The label is stepped after every Update and coroutine of the frame, so
+    // what takes the frame on this frame is never drawn under it.
+    void LateUpdate()
+    {
+        if (labelPhase != LabelPhase.None) StepLabel(Time.deltaTime);
+    }
+
     void Tick(float now)
     {
         float age = clock - shownAtClock;
 
-        string reason = ChapterTitles.InterruptReason(ReadInterrupts(now));
-        if (reason == null)
+        string reason = mps != null ? ChapterTitles.InterruptReason(ReadInterrupts(now)) : null;
+        if (reason == null && mps != null)
         {
             Rect block = BlockRectNow();
             List<Rect> obstacles = Obstacles(out List<string> names, ignoreEnteringFeature: true);
@@ -247,6 +292,18 @@ public class ChapterTitleController : MonoBehaviour
             Debug.Log($"[Chapter] t={now:F2}s \"{current.Label}\" hidden early — {reason}.");
             HideNow();
             return;
+        }
+
+        if (labelMode && ChapterTitles.SettlesInPlace(titleSide) && age >= ChapterTitles.TitlePhaseSeconds && !settleRefused)
+        {
+            // Only onto a frame that stays free: otherwise the title leaves as
+            // it always did and the label comes up when the frame is free again.
+            if (SecondsUntilTaken(current, now) >= ChapterTitles.SettleSeconds + ChapterTitles.LabelMinStaySeconds)
+            {
+                BeginSettle(now);
+                return;
+            }
+            settleRefused = true;
         }
 
         titleGroup.alpha = ChapterTitles.AlphaAt(age);
@@ -277,12 +334,15 @@ public class ChapterTitleController : MonoBehaviour
         return s;
     }
 
+    // The title is over: its time is up, or something took the frame from it.
     void HideNow()
     {
+        Chapter was = current;
         if (current != null) current.Done = true;
         current = null;
         titleGroup.alpha = 0f;
         title.gameObject.SetActive(false);
+        if (labelMode && was != null) StartLabel(was);   // it comes up in the corner once the frame is free
     }
 
     void TrackActiveCard()
@@ -302,7 +362,9 @@ public class ChapterTitleController : MonoBehaviour
 
     void Show(Chapter ch, float now)
     {
-        if (current != null) HideNow(); // a new chapter replaces the old one
+        // A new chapter replaces the old one — its title, and its label.
+        if (current != null) { current.Done = true; current = null; }
+        ClearLabel();
         ch.Done = true;
 
         Vector2 frame = OverlaySize();
@@ -326,10 +388,15 @@ public class ChapterTitleController : MonoBehaviour
             Debug.Log($"[Chapter] t={now:F2}s \"{ch.Label}\" {part} not shown — no free spot in the top band" +
                       (hit >= 0 ? $" ({names[hit]} is in the way: title {Fmt(want)}; {names[hit]} {Fmt(obstacles[hit])})" : "") + ".");
             title.gameObject.SetActive(false);
+            blockPxNow = blockPx;
+            if (labelMode) StartLabel(ch);   // no title, but the chapter still gets its label
             return;
         }
 
         Place(side.Value, wN, hN, blockPx);
+        titleSide = side.Value;
+        blockPxNow = blockPx;
+        settleRefused = false;
         current = ch;
         shownAtClock = clock;
         dueAtAudio = now;
@@ -346,6 +413,248 @@ public class ChapterTitleController : MonoBehaviour
                              $"and cut to \"{shownText}\".");
         else if (shrunk)
             Debug.Log($"[Chapter] \"{ch.Label}\" shrunk to {label.fontSize / k:F0} px to fit the band.");
+    }
+
+    // =====================================================================
+    // The standing label
+    // =====================================================================
+
+    // A title at the left has had its time: the same block shrinks into the
+    // corner beside it, in place of its fade-out.
+    void BeginSettle(float now)
+    {
+        labelChapter = current;
+        current = null;
+        labelPhase = LabelPhase.Settling;
+        settleStartClock = clock;
+        settleFrom = restPosition;
+        PrepareLabelGeometry();
+        titleGroup.alpha = 1f;
+        title.anchoredPosition = restPosition;
+        labelClock.StartShown();
+        labelHiddenBy = null;
+        labelStateLogged = true;
+        Debug.Log($"[Chapter] t={now:F2}s \"{labelChapter.Label}\" settles into its label (top left).");
+    }
+
+    // The chapter's label without a settle: its title left from the centre or
+    // the right, was hidden early, or found no spot. It fades in when the frame is free.
+    void StartLabel(Chapter ch)
+    {
+        labelChapter = ch;
+        labelPhase = LabelPhase.Standing;
+        title.gameObject.SetActive(true);
+        PlaceAsLabel();
+        labelClock.StartHidden();
+        titleGroup.alpha = 0f;
+        labelHiddenBy = null;
+        labelStateLogged = false;
+    }
+
+    void ClearLabel()
+    {
+        if (labelPhase == LabelPhase.None) return;
+        labelPhase = LabelPhase.None;
+        labelChapter = null;
+        labelHiddenBy = null;
+        titleGroup.alpha = 0f;
+        title.gameObject.SetActive(false);
+    }
+
+    // The block's scale as a label and where its top-left corner stands.
+    void PrepareLabelGeometry()
+    {
+        Vector2 frame = OverlaySize();
+        float cap = CardTypography.CapHeight(label.font, label.fontSize);
+        labelScale = ChapterTitles.LabelScale(frame.y, cap);
+        settleTo = NormToOverlayLocal(new Vector2(ChapterTitles.LabelInset, ChapterTitles.LabelInset));
+    }
+
+    // The composed block as the label: left-aligned like a title at the left,
+    // scaled, its top-left corner on the label's spot.
+    void PlaceAsLabel()
+    {
+        PrepareLabelGeometry();
+        label.alignment = TextAlignmentOptions.TopLeft;
+        pipRow.anchoredPosition = new Vector2(0f, pipRow.anchoredPosition.y);
+        bool mirrored = IsMirrored();
+        title.pivot = new Vector2(0f, 1f);
+        title.localScale = new Vector3(mirrored ? -labelScale : labelScale, labelScale, 1f);
+        title.anchoredPosition = settleTo;
+    }
+
+    // A settling block, t (0..1) of the way from the title's spot to the label's.
+    void ApplySettle(float t)
+    {
+        bool mirrored = title.localScale.x < 0f;
+        float s = Mathf.Lerp(1f, labelScale, t);
+        title.localScale = new Vector3(mirrored ? -s : s, s, 1f);
+        title.anchoredPosition = Vector2.Lerp(settleFrom, settleTo, t);
+        titleGroup.alpha = Mathf.Lerp(1f, ChapterTitles.LabelStrength, t);
+    }
+
+    void StepLabel(float dt)
+    {
+        float now = voice != null ? voice.time : 0f;
+
+        // The chapter is over when the next one's opening starts: the label
+        // goes then and does not come back between the transition and the
+        // next title (on the first take it flashed up for 0.2 s there).
+        if (voice != null && now >= ChapterEnd(labelChapter))
+        {
+            Debug.Log($"[Chapter] t={now:F2}s label \"{(labelChapter != null ? labelChapter.Label : "")}\" ends with its chapter.");
+            ClearLabel();
+            return;
+        }
+
+        string why = ChapterTitles.LabelHiddenBy(ReadLabelBlockers());
+        bool free = why == null;
+        if (free && labelPhase == LabelPhase.Standing &&
+            !ChapterTitles.LabelMayShow(true, labelClock.Visibility, SecondsUntilTaken(labelChapter, now)))
+        {
+            why = $"the frame is taken again within {ChapterTitles.LabelMinStaySeconds:0.#} s";
+            free = false;
+        }
+
+        if (labelPhase == LabelPhase.Settling)
+        {
+            if (free)
+            {
+                float t = ChapterTitles.SettleAt(clock - settleStartClock);
+                ApplySettle(t);
+                labelClock.Step(dt, true);
+                if (t >= 1f) labelPhase = LabelPhase.Standing;
+                ChapterTitles.LabelReport.Set(labelClock.ShownSeconds);
+                return;
+            }
+            // Something took the frame mid-settle: it is the label from here, off until the frame is free.
+            PlaceAsLabel();
+            labelPhase = LabelPhase.Standing;
+        }
+
+        labelClock.Step(dt, free);
+        float v = labelClock.Visibility;
+        titleGroup.alpha = ChapterTitles.LabelStrength * v;
+        bool on = v > 0f;
+        if (title.gameObject.activeSelf != on) title.gameObject.SetActive(on);
+
+        if (why != labelHiddenBy || !labelStateLogged)
+        {
+            string name = labelChapter != null ? labelChapter.Label : "";
+            Debug.Log(free ? $"[Chapter] t={now:F2}s label \"{name}\" on the frame."
+                           : $"[Chapter] t={now:F2}s label \"{name}\" off the frame — {why}.");
+            labelHiddenBy = why;
+            labelStateLogged = true;
+        }
+        ChapterTitles.LabelReport.Set(labelClock.ShownSeconds);
+    }
+
+    ChapterTitles.LabelBlockers ReadLabelBlockers()
+    {
+        var b = new ChapterTitles.LabelBlockers();
+        if (mps == null) return b;
+        ContentZoneController cz = mps.contentZoneController;
+        ScreenTransitionController tr = mps.screenTransitionController != null
+            ? mps.screenTransitionController : ScreenTransitionController.Instance;
+        b.Black = mps.IsBlackShowing;
+        b.Transition = tr != null && tr.IsBusy;
+        b.FullScreenCard = cz != null && cz.ActiveCardIsFeature;
+        b.FullFrameMedia = mps.IsMediaFullFrame;
+        b.CloseUp = mps.IsCloseUpHeld || mps.IsCloseUpCutImminent;
+        b.CloseStance = mps.IsPresenterClose;
+        b.Echo = mps.IsEchoShowing;
+        b.Pop = mps.IsPopShowing;
+        b.Handover = mps.IsHandover;
+        b.EndScreen = mps.IsEndScreenShowing;
+        if (ChapterTitles.LabelHiddenBy(b) == null) b.Obstacle = LabelObstacle();
+        return b;
+    }
+
+    // What stands in the label's corner: Mugs (his drawn outline) or a held
+    // image in the side slot. Asked every frame for the
+    // length of the video, so it makes no garbage: his renderers are looked
+    // up once a second and each sprite's outline is measured once.
+    string LabelObstacle()
+    {
+        Rect r = ChapterTitles.LabelRect(blockPxNow.x * pxToNormX, blockPxNow.y * pxToNormY, labelScale);
+
+        if (mps.avatarParent != null)
+        {
+            if (mugsRenderers == null || clock - mugsRenderersAtClock > 1f)
+            {
+                mugsRenderers = mps.avatarParent.GetComponentsInChildren<SpriteRenderer>(true);
+                mugsRenderersAtClock = clock;
+            }
+            foreach (SpriteRenderer sr in mugsRenderers)
+            {
+                if (sr == null || !sr.enabled || !sr.gameObject.activeInHierarchy || sr.sprite == null || sr.color.a < 0.05f) continue;
+                if (sr.gameObject.name == ShadowRendererName) continue;
+                if (!CachedOutlineWorld(sr, s_Corners)) continue;
+                if (RectToNorm(s_Corners).Overlaps(r)) return "Mugs";
+            }
+        }
+
+        if (mps.IsShowingMedia && mps.mediaDisplay != null && mps.mediaDisplay.gameObject.activeInHierarchy)
+        {
+            mps.mediaDisplay.rectTransform.GetWorldCorners(s_Corners);
+            if (RectToNorm(s_Corners).Overlaps(r)) return "the held image";
+        }
+
+        // Not the side card: it sits under the band (its zone starts 9 % down
+        // or lower), and the bounding box of a card that tilts in crosses the
+        // corner for two frames — on the first take the label blinked there.
+        return null;
+    }
+
+    // The voice time at which a chapter is over on screen: the next chapter's
+    // opening transition starts, or — when it has none — its Timestamp is due.
+    float ChapterEnd(Chapter ch)
+    {
+        int i = ch != null ? chapters.IndexOf(ch) : -1;
+        if (i < 0 || i + 1 >= chapters.Count) return float.PositiveInfinity;
+        Chapter next = chapters[i + 1];
+        return next.Opening != null ? Mathf.Min(next.Opening.triggerTime, next.Time) : next.Time;
+    }
+
+    // Seconds until the frame is taken from this chapter's label: by the next
+    // scripted thing that takes the whole frame, or by the chapter's end.
+    float SecondsUntilTaken(Chapter ch, float now)
+    {
+        float next = ChapterEnd(ch);
+        // (From a little before now: something that was due a moment ago may not be up yet.)
+        if (mps != null) next = Mathf.Min(next, mps.NextFrameTaker(now - ChapterTitles.LabelLookBackSeconds));
+        return next - now;
+    }
+
+    // SpriteOutlineWorld with the sprite's outline remembered (Sprite.vertices copies the mesh on every call).
+    bool CachedOutlineWorld(SpriteRenderer sr, Vector3[] corners)
+    {
+        Sprite sp = sr.sprite;
+        if (!outlineCache.TryGetValue(sp, out Rect o))
+        {
+            o = new Rect(0f, 0f, 0f, 0f);
+            Vector2[] v = sp.vertices;
+            if (v != null && v.Length > 0)
+            {
+                float xMin = float.MaxValue, xMax = float.MinValue, yMin = float.MaxValue, yMax = float.MinValue;
+                foreach (Vector2 p in v)
+                {
+                    xMin = Mathf.Min(xMin, p.x); xMax = Mathf.Max(xMax, p.x);
+                    yMin = Mathf.Min(yMin, p.y); yMax = Mathf.Max(yMax, p.y);
+                }
+                o = Rect.MinMaxRect(xMin, yMin, xMax, yMax);
+            }
+            outlineCache[sp] = o;
+        }
+        if (o.width <= 0f || o.height <= 0f) return false;
+        float x0 = sr.flipX ? -o.xMax : o.xMin, x1 = sr.flipX ? -o.xMin : o.xMax;
+        float y0 = sr.flipY ? -o.yMax : o.yMin, y1 = sr.flipY ? -o.yMin : o.yMax;
+        Transform t = sr.transform;
+        corners[0] = t.TransformPoint(new Vector3(x0, y0, 0f));
+        corners[1] = t.TransformPoint(new Vector3(x0, y1, 0f));
+        corners[2] = t.TransformPoint(new Vector3(x1, y1, 0f));
+        corners[3] = t.TransformPoint(new Vector3(x1, y0, 0f));
+        return true;
     }
 
     /// <summary>
@@ -684,8 +993,71 @@ public class ChapterTitleController : MonoBehaviour
     public TMP_Text LabelText => label;
     public RectTransform TitleRect => title;
 
-    /// <summary>True while a chapter title is on screen (captions keep out of its way).</summary>
-    public bool IsShowing => title != null && title.gameObject.activeInHierarchy;
+    /// <summary>
+    /// True while a chapter TITLE is on screen (captions keep out of its way).
+    /// The standing label is not an event and never counts; a title that
+    /// settles into its label counts for as long as its fade-out would have
+    /// taken, so its time is the same with a label as without.
+    /// </summary>
+    public bool IsShowing => title != null && title.gameObject.activeInHierarchy &&
+        (labelPhase == LabelPhase.None ||
+         (labelPhase == LabelPhase.Settling && clock - settleStartClock < ChapterTitles.FadeOutSeconds));
+
+    /// <summary>True while the standing label is on the frame (at any strength).</summary>
+    public bool IsLabelShowing => labelPhase != LabelPhase.None && title != null && title.gameObject.activeInHierarchy &&
+                                  labelClock.Visibility > 0f;
+
+    // ---- Self-test access (the label) --------------------------------------------
+    public float LabelScaleNow => labelScale;
+    /// <summary>Puts the composed block where the label stands. For the self-tests, which have no take.</summary>
+    public void PlaceAsLabelForTest(Vector2 blockPx)
+    {
+        blockPxNow = blockPx;
+        PlaceAsLabel();
+        titleGroup.alpha = ChapterTitles.LabelStrength;
+    }
+    /// <summary>…and where a title at the left is, <paramref name="t"/> (0..1) of the way through its settle.</summary>
+    public void PlaceSettlingForTest(Vector2 blockPx, float t)
+    {
+        blockPxNow = blockPx;
+        PlaceForTest(ChapterTitles.Side.Left, blockPx);
+        settleFrom = restPosition;
+        PrepareLabelGeometry();
+        ApplySettle(t);
+    }
+    public float GroupAlpha => titleGroup != null ? titleGroup.alpha : 0f;
+
+    /// <summary>
+    /// For the self-tests: the composed block goes up as a chapter's title at
+    /// <paramref name="side"/>, with or without the label to follow, as Show
+    /// would put it up in a take.
+    /// </summary>
+    public void StartTitleForTest(ChapterTitles.Side side, Vector2 blockPx, bool withLabel)
+    {
+        labelMode = withLabel;
+        if (current != null) { current.Done = true; current = null; }
+        ClearLabel();
+        title.gameObject.SetActive(true);
+        Vector2 frame = OverlaySize();
+        pxToNormX = 1f / frame.x;
+        pxToNormY = 1f / frame.y;
+        Place(side, blockPx.x * pxToNormX, blockPx.y * pxToNormY, blockPx);
+        titleSide = side;
+        blockPxNow = blockPx;
+        current = new Chapter { Index = 1, Label = label != null ? label.text : "", Done = true };
+        shownAtClock = clock;
+        transitionStartedWhileUp = false;
+        featureAtShow = null;
+        titleGroup.alpha = 0f;
+    }
+
+    /// <summary>For the self-tests: one frame of <paramref name="dt"/> seconds (Update, then LateUpdate).</summary>
+    public void AdvanceForTest(float dt)
+    {
+        clock += dt;
+        if (current != null) Tick(0f);
+        if (labelPhase != LabelPhase.None) StepLabel(dt);
+    }
 
     /// <summary>
     /// Voice time the next chapter title is due (+∞ when none is left): 0.2 s

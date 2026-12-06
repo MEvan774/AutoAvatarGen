@@ -115,6 +115,8 @@ public static partial class TtsPipelineSelfTests
         log.IsTrue(!c.PaintLook, "Classic: not the paint look");
         foreach (int radius in new[] { 0, 6, 10, 18, 64 })
             log.AreEqual(radius, c.CornerRadius(radius), $"Classic keeps a {radius} px corner");
+        foreach (float px in new[] { 0f, 3f, 6f })
+            log.AreEqual(px, c.OutlineOr(px), $"Classic keeps a {px} px frame line");
         var colours = new[]
         {
             new Color(0.1f, 0.2f, 0.3f, 0.4f), new Color(0f, 0f, 0f, 0.30f), new Color(1f, 0.886f, 0.26f, 0.80f),
@@ -154,6 +156,7 @@ public static partial class TtsPipelineSelfTests
         log.AreEqual("#000000", VideoStyle.ToHex(h.Ink), "outlines and text are black");
         foreach (int radius in new[] { 6, 10, 18, 64 })
             log.AreEqual(0, h.CornerRadius(radius), $"a {radius} px corner is square");
+        log.AreEqual(h.OutlinePx, h.OutlineOr(6f), "a frame line is the style's own outline");
         log.AreEqual(0f, h.Shadow(new Color(0f, 0f, 0f, 0.30f)).a, "no shadow is cast");
         log.IsTrue(!h.CastsShadows, "…none anywhere");
         log.AreEqual(h.Paper, h.PaperOr(new Color(0.96f, 0.95f, 0.89f, 0.9f)), "cream paper becomes opaque white");

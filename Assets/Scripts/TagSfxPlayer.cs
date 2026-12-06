@@ -237,6 +237,7 @@ public class TagSfxPlayer : MonoBehaviour
             case ContentCardType.Compare:   Play(TagSfxEvent.Stat);      break; // a two-number Stat
             case ContentCardType.Timeline:  Play(TagSfxEvent.Stat);      break; // each node, like a Stat landing
             case ContentCardType.Map:       Play(TagSfxEvent.Stat);      break;
+            case ContentCardType.Facts:     Play(TagSfxEvent.Stat);      break; // a sheet of small Stats
             case ContentCardType.Logo:      Play(TagSfxEvent.Logo);      break;
             case ContentCardType.BRoll:     Play(TagSfxEvent.BRoll);     break;
             case ContentCardType.BigMedia:  Play(TagSfxEvent.BigMedia);  break;

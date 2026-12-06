@@ -340,6 +340,264 @@ before any card or media parser sees the script).
   Full frame only: the side slot, `{BigImage}` and an explicit `,Scroll` are
   the old paths. `mediaIsFullFrame` stays true for a post (it has the frame:
   the handover, the run's cut and the empty-stage watch all read it).
+- **`{Mark}` has a second target: a picture that came with a marks file**
+  (`Stage/MarkSidecar`, `Stage/PictureMarkLayer`, `Stage/PageRoute`,
+  `MediaPresentationSystem.Marks.cs`; brief `UNITY_EVIDENCE_EDITING_BRIEF.md`,
+  step 1). With no Document / Excerpt / Clipping open,
+  `ContentZoneController.ApplyMark` hands the tag to the `{BigImage}` that is
+  up (`BigImageCard.MarkPicture`) or to the full-frame `{Image:}` on the media
+  slot (`MediaPresentationSystem.MarkPicture`); neither → the warning it always
+  gave, plus a hint. **The engine never finds text in a picture**: the
+  rectangles are `<name>.marks.json` beside the picture — found from the path
+  the picture RESOLVED to (`MarkSidecar.PathFor`), never by a second lookup —
+  read in `PreloadImage` (`NotePreloadedMarks`) with its own JSON reader
+  (JsonUtility can't hold a list of lists, and the tests run offline). No file
+  = the old paths exactly: not even a layer is made. To keep:
+  (1) **One mapping.** Every way a picture has the frame only ever writes a
+  `uvRect`, so `MediaMotionMath.PictureToDisplay(pixels, image size, uvRect,
+  display size)` places a mark under all of them (cover, kept top, scroll,
+  push-in, a post's bounds). The layer is a CHILD of the display, as the
+  Hand-drawn outline is — that carries what is NOT in the uvRect: the entry
+  slide, the fade, an X post's `localScale` push. Clipped in code
+  (`ClipToDisplay`), no mask.
+  (2) **The route.** A scrolling page with marks written for it
+  (`ContentZoneController.MarksAhead`, read when the picture opens, up to the
+  first card that opens) goes to each mark instead of from its top to its
+  bottom on its own clock: `PageRoute.Plan`, positions in slot heights like
+  every scroll; the mark's lines at `MarkRestsAt` (40 % down), there
+  `LeadSeconds` (0.3 s) before the word, never above `MaxPerSecond` (twice the
+  calm rate). A mark too far to reach in time makes the page LEAVE EARLIER
+  (the backward pass); what still can't be made is late — never faster, never
+  a jump. With time to spare it goes calmly and as late as that allows, and it
+  rests after the last mark. Its clock keeps to the VOICE's (the marks fire on
+  it) but runs on the frames and only leans toward it (`PageRoute.FollowVoice`):
+  `AudioSource.time` moves in audio-buffer steps, and read directly the page
+  went down in steps of 2–7 px a frame instead of an even 4.3 (measured on the
+  first take's frames) — don't read a position off the voice clock. A plain
+  `,Cut` picture and Hand-drawn take the same route in page-down
+  jumps (`PositionPaged`). No mark written for the page = no route = the
+  scroll it always had.
+  (3) **A mark never lands off screen**: `PictureMarkLayer.Step` lands a
+  waiting mark only when all its lines are `FullyInView` — or when the page has
+  no travelling left (then clipped, with a warning). The result JSON's
+  `marks[]` has `waitedSeconds` / `shown` per picture mark.
+  (4) **The look is decided per MARK, from the picture**: `MarkSidecar.Brightness`
+  under its rectangles, measured in `NotePreloadedMarks` (< 0.45 = dark) — a
+  light page can carry a dark headline bar (the lab's MacRumors capture does).
+  Light: a filled band through `Resources/Shaders/UIMultiply` — the UI's
+  ordinary blend lays the colour OVER the words and they go pale (the text
+  cards never needed it: they draw the marker behind their own text). Dark: a
+  faint band laid over, and a 5 px underline. The creator picked both from a
+  sheet on 2026-12-04; show a sheet before changing either. **The project
+  renders in linear colour space and the sheet was composed in gamma space**:
+  the shader mixes in gamma and converts for the multiply, and
+  `PictureMarkLook.DarkBandAlpha` turns the sheet's 22.5 % into the alpha that
+  gives that band under linear blending (0.04). Don't retune either by eye
+  without frames from a take.
+  (5) Limits: 5 marks a picture (`MarkSidecar.MaxMarksShown`; a card keeps its
+  3); the phrase is matched by `MarkSidecar.Normalise` (no case, spaces as one,
+  curly quotes straight) against the FIRST sentence that contains it; not in
+  the side slot (refused with a warning). A mark lands the way its picture was
+  opened (`TagCut.MediaEntersOnCut`; the card's `Animated`). The `Marks_*`
+  self-tests hold all of it.
+- **The pointer — `{Point:"phrase"}` / `{Point:x,y[,Circle]}` … `{Point:End}`**
+  (`Stage/PointerMath` pure, `Stage/PicturePointer`, `StageTags.ParsePoints`,
+  `MediaPresentationSystem.Point.cs`; the evidence-editing brief's step 2): one
+  arrow or ring at one spot of the picture or clip that is up — the media slot
+  (full frame or side slot, image or clip) or the `{BigImage}` that is up
+  (`ContentZoneController.ActiveBigImage` first). It is the marks' sibling and
+  uses their mapping: a CHILD of the display, its spot found each frame by
+  `PictureToDisplay` (a place is percent of the WHOLE picture; a phrase is a
+  sentence of the picture's marks file — no file, no phrase: the warning says
+  to give the place in percent). To keep:
+  (1) **It is made only when a `{Point}` lands**, and a picture's route is
+  planned only when the script has one (`pointMarkers != null`) or the picture
+  has a marks file — a script without either takes none of these paths.
+  (2) **The look is the creator's pick from a sheet (2026-12-05)**: the large
+  arrow (260 px, 45°), the small ring (100 px radius); a white edge and a soft
+  shadow (`CardLook.Ink(white)` / `CardLook.Shadow`: an ink edge and no shadow
+  in the paint look); the colour is `ContentCardUIBuilder.AccentColor` — the
+  cards' accent, VIOLET on the Violet Doodles backdrop. The creator was shown
+  coral beside it and did not choose: it is one line to change, ask first.
+  (3) **Where the arrow goes** (`PointerMath`): at a place, from the side with
+  more room (from below only when it would leave the display above); at a
+  phrase, at the END of its first line from the upper right — a line of text
+  ends at the column's margin, and from the left the arrow lies on the words
+  before the phrase (seen on the sheet). The tip stops `TipGap` short: it
+  never covers what it points at. The side is chosen ONCE, when it lands — not
+  per frame, or it would flip sides as a page scrolls.
+  (4) **It joins the route like a mark** (`RouteStops(…, pointsAhead, …)`,
+  `PointsAhead`) and, like a mark, waits for its spot to be in view while the
+  page still travels. A `{Point}` written on its picture's own word fires
+  before the picture is up: the tracker holds it `PointWaitsForPictureSeconds`.
+  (5) **On a clip it marks a place on the frame, not a thing** — a moving clip
+  slides its subject out from under it (PhoneOpen: ~45 px a second); the guide
+  tells writers to take it away within a second or two.
+  (6) The tag: `KnownMarkers`, `_ALL_MARKERS`, an explicit branch in both
+  `StampMarker`s (the time last: `{Point:62,40,Circle,T=…}`), no `D=` slot, no
+  `,Cut` (it takes its cut from its picture — not in `TagCut`'s families). The
+  runtime regexes read the place's two numbers BEFORE the stamp; the stamp is
+  `TagBeats.StampPattern`'s as ever. `{PointCard}` is still the emotion. The
+  `Point_*` self-tests hold it; the Python side is checked by running
+  `_stamp_marker` on the same table.
+- **The fact sheet — `{Facts:"Title","Label=Value;…","source",duration|Start[,Left|,Right]}` … `{Facts:End}`**
+  (`ContentCards/FactsMath` pure, `ContentCards/FactsCard`; the evidence-editing
+  brief's step 3): a SIDE card (not in `IsFeatureCard`, so opposite Mugs, hidden
+  at Center, wide and centred while he is off, through the wide fit) — a title
+  over an accent rule, two to five rows (label regular on the left, value bold
+  on the right, on one baseline, a hairline between rows), the source beneath.
+  The rows field is read as `GraphMath.Parse` reads a Graph's (`;`, then the
+  FIRST `=`), but a value is text, never a number: nothing counts up, nothing is
+  formatted. To keep:
+  (1) **The look is the creator's pick from a sheet (2026-12-05, "A, ruled")**:
+  type grows as rows drop — value 84 / 68 / 56 / 48 and label 48 / 44 / 42 / 40
+  reference px for 2 / 3 / 4 / 5 rows (`FactsMath.ValuePx` …). Show a sheet
+  before changing a size, the rule or the row treatment.
+  (2) **One value size per sheet.** It comes down to the five-row size until
+  every label and value share a line; a pair that still doesn't fit wraps (the
+  value inside 66 % of the width, the label in the rest), and only more than two
+  lines shrinks the type further, to its floors (40 / 36), with a warning in the
+  card's report. The brief said "wraps, then shrinks": the creator was shown
+  this order with the sheet and picked the sheet.
+  (3) **The five-row group is 593 reference px and must stay under ~607** — the
+  most the WIDE slot holds at the smallest scale its fit may use (inner height
+  641 px at 1.053). In the wide slot the height is `FitWide`'s to answer; the
+  card shrinks its own type for height only where no smaller scale will come
+  (`heightIsMine`: the side card, or the wide fit at its floor) — both at once
+  gave a card that was neither the sheet's size nor the fit's.
+  (4) **The hairline is opaque paper with 16 % ink in it**
+  (`Color.Lerp(paper, ink, HairlineInk)`), not a see-through line: the take
+  blends in linear space, where a see-through dark line comes out paler than the
+  sheet (the marks' lesson). Through `CardLook.Ink` it is solid ink in the paint
+  look, and the rule is `AccentColor`.
+  (5) **No animation of its own** — the card's entrance is its only motion, so
+  it overrides neither `Show` nor `Hide`; a cut and Hand-drawn come from the
+  base class.
+  (6) Registered in: `ContentCardType.Facts` (the END of the enum), the parser
+  (strip pattern, both End lists, `FactsRegex`, `ExtractFacts`), the
+  controller's factory and `s_LoggedShown`, `CardEntryAnimator.IsLaterSideCard`
+  (it slides like a Stat), `TagSfxPlayer` (a Stat's sound), `KnownMarkers` /
+  `_ALL_MARKERS`, the End list and the card list of both `StampMarker`s,
+  `UnstampDuration`, `TagCut.CardFamilies` / `_CUT_FAMILIES`, the `CutTags`
+  table, the guide. The `Facts_*` self-tests hold it; the Python side is checked
+  by running `_stamp_marker`.
+- **The standing chapter label — main menu *Show chapter titles*: Off / Title /
+  Title + label** (`Chapters/ChapterTitles` pure, `ChapterTitleController`; the
+  evidence-editing brief's step 4). No tag: with *Title + label* a chapter's
+  title does not leave — the SAME block (capitals + pips), scaled down and at
+  part strength, stands in the top left corner until the next chapter's title
+  takes its place. *Title* is the default and renders every take as before. To
+  keep:
+  (1) **Two stored values, not three in one.** `AutoAvatarGen.ShowChapterTitles`
+  stays 0 / 1 — every build asks `== 1`, so a 2 in it would read as Off — and
+  `AutoAvatarGen.ChapterLabel` (1 = label) rides beside it
+  (`ChapterTitles.ModeOf` / `PrefsFor`; the row cycles `CurrentMode`). Read once
+  in `ChapterTitleController.Create`.
+  (2) **The look is the creator's pick from a sheet (2026-12-06)**: top left,
+  4 % in from both edges, capitals 2.2 % of the frame's height (the title's are
+  3 %), 60 % strength (`LabelInset` / `LabelCapShare` / `LabelStrength`). The
+  sheet was composed in LINEAR space, so its 60 % is what `CanvasGroup.alpha`
+  0.6 gives on a take. Show a sheet before changing any of the three.
+  (3) **How a title becomes the label.** At the LEFT it shrinks into the corner
+  beside it over 0.5 s, in place of its fade-out (`SettlesInPlace`,
+  `BeginSettle`). From the centre or the right it would sweep across the top of
+  the frame — Mugs's moves were found "too hyper" at that speed — so that title
+  fades out as it always did (frame for frame the title of *Title* mode) and
+  the label fades in at the corner after it (`StartLabel`); so does the label of
+  a title that was hidden early or found no spot.
+  (4) **It is not an event.** `IsShowing` — what `CaptionOverlay.FrameBare`
+  asks through `IsChapterTitleShowing` — is the TITLE's time only: a settling
+  title counts for the 0.3 s its fade-out would have taken, so it is 3.05 s
+  with a label and without. `NextDue` is untouched. Do not add the label to
+  `FrameBare`, `NextCaptionStop` or `NextCameraStop`.
+  (5) **Off the frame AT ONCE under anything that takes it, back over 0.3 s**
+  (`LabelBlockers`, `LabelClock`): the brief's list — `{Black}`, a transition
+  (`IsBusy`), a full-screen card, full-frame media (`IsMediaFullFrame`, an X
+  post too), the `{Zoom:ExtremeIn}` close-up — plus what the frames asked for:
+  a close stance (his head is in that corner), the `{Echo}` line, a `{Pop}` and
+  a handover (the label would stand bright on a softened or dimmed frame), and
+  what stands in the corner (`LabelObstacle`: Mugs's outline, a held image —
+  NOT the side card: it sits under the band, and the bounding box of a card
+  tilting in crossed the corner for two frames, so the label blinked). It is
+  stepped in `LateUpdate`, after every tracker of the frame, so the thing that
+  takes the frame is never drawn under it. Two more rules came from the first
+  take's log: **it comes back only onto a frame that stays free for 2 s**
+  (`LabelMayShow`, `MediaPresentationSystem.NextFrameTaker` — every scripted
+  thing of the list above, read from the parsed markers; between a clipping run
+  and a clip 0.9 s apart it blinked in and out), and **it ends when the next
+  chapter's opening starts** (`ChapterEnd`: that transition's start, or the
+  Timestamp when there is none — it flashed up for 0.2 s between the
+  transition's reveal and the next title). A title at the left settles only
+  onto a frame that stays free (`settleRefused`: else it fades as always). A
+  new frame-taker must join `LabelBlockers` AND `NextFrameTaker`; step 5's end
+  screen is the next one.
+  (6) **The corner is asked every frame for the length of the video, so the
+  check makes no garbage**: Mugs's renderers are looked up once a second and
+  each sprite's outline is measured once (`CachedOutlineWorld` —
+  `Sprite.vertices` copies the mesh on every call). The title's own
+  `Obstacles()` allocates and runs for 3 s a chapter; don't call it from the
+  label.
+  (7) The result JSON has `chapterLabel{enabled, shownSeconds}`
+  (`ChapterTitles.LabelReport`; seconds at half strength or more). No label in
+  Hand-drawn (no title there). The `Label_*` self-tests hold it.
+- **The end screen — `{EndScreen:15}`, the script's last tag** (`Stage/EndScreenMath`
+  pure, `StageTags.ParseEndScreen`, `Stage/EndScreenOverlay`,
+  `MediaPresentationSystem.EndScreen.cs`; the evidence-editing brief's step 5): a
+  closing layout held N seconds (5–20, clamped) after the voice, with empty
+  framed slots for what YouTube lays over a video's last seconds. To keep:
+  (1) **It starts when the VOICE has run to its end, not on its stamp**
+  (`TrackEndScreen`: a voice that played to within 0.5 s of its clip's length —
+  the recorder's stop-and-restart of the first Play() never trips it). On that
+  frame `ShowEndScreen` ends whatever is up — the list a transition's cover
+  clears, but in the open, every call a cut — cuts Mugs to
+  `EndScreenMath.Stance` (CloseLeft, the stage's own always-cut path, the
+  emotion he has) and shows the overlay. Nothing moves after that but his idle
+  sway: `IdleDrift`'s `Bare`, `CaptionOverlay.FrameBare` and the chapter label
+  (`LabelBlockers.EndScreen`) all ask `IsEndScreenShowing`, and
+  `NextCameraStop` / `NextFrameTaker` list `EndScreenTime`.
+  (2) **The layout is the creator's pick from a sheet (2026-12-06, "(b) Close,
+  one video")**: one video element 806 × 454 px at (859, 178) and the round one
+  298 px at (1113, 666) on a 1920 × 1080 frame, WATCH NEXT over them in the
+  chapter title's type — stored as shares of the frame; a slot is its element
+  plus a 10 px frame. YouTube publishes no element sizes: these are what
+  creators measure, and the creator checks them in Studio. Show a sheet before
+  changing one.
+  (3) **A take grows by exactly the tag's seconds.** `HasActiveTrailingVisual`
+  has `EndScreenHoldsTheTake` (N + `EndTailSeconds`) and `TakeLoudness.InTail`
+  is extended by the same N, so the take is voice + N + its 2 s tail; the
+  layout stays up to the last frame. 20 + 2 s is inside the recorder's 30 s cap
+  on a trailing hold (`CrossPlatformRecorder`, not to be touched).
+  (4) **The tag is parsed FIRST in `ProcessScriptWithMedia`**, before
+  `BeginFolderPreload` and `TakeLoudness.Begin`: the bed is planned and the mix
+  measured before any other parser runs, and both read
+  `EndScreenPlan.Seconds` (0 = none). The bed is planned for voice + N; after
+  the voice the playlist carries on and the end fade's "seconds since the last
+  word" is shifted by N (`EndScreenMath.SinceLastWordForFade`) — in
+  `BackgroundMusicPlayer.UpdateFolderPlayback` AND in `TakeLoudness.MeasureMix`
+  (N more seconds of mix, the same shift passed as `MixSlice`'s last word), so
+  what is measured is still what plays. **With 0 every one of those
+  expressions is, to the bit, what it was** (`EndScreen_BedFadesAtItsEnd`);
+  `TakeLoudnessMath` and `ListenerGain` are untouched. The bed does NOT rise
+  once the voice has stopped: that would be a second envelope in `BedVolume`,
+  inside the loudness chain — left alone, the creator was told. Single-track /
+  preset music (modes 2 / 3) still stops when the voice ends.
+  (5) **It is not a ContentCard**: no entry slide, tilt or idle float — the
+  slots must sit where `endScreen.slots` says for as long as YouTube's elements
+  lie on them. `FitToFrame` measures the frame once, at `Show` (a mirrored
+  canvas flips the layout's own X, as the chapter title does).
+  (6) **The look goes through `CardLook`**: `Paper(shade)`, `Ink(paper)`,
+  `CastsShadows`, and two questions added for it — `Corner(14)` and `Line(6)`
+  (`VideoStyleProfile.OutlineOr`, in `Style_ClassicIsPassThrough`). The round
+  slot is round in every style. `EndScreenSprites` draws fill, frame and shadow
+  from one distance function, because `StyleSpriteFactory`'s shadow clamps its
+  radius at 64 and has no ring.
+  (7) The tag: `KnownMarkers`, `_ALL_MARKERS`, an explicit branch in both
+  `StampMarker`s (`{EndScreen:15,T=…}`, the seconds as written, no `D=`). Its
+  parser enforces "last": tags after it are dropped with a warning, words after
+  it stay (they are in the voice) with another. The result JSON has
+  `endScreen{start, seconds, slots[{kind, x, y, w, h}]}` (null without one).
+  The `EndScreen_*` self-tests hold it; the Python side is checked by running
+  `_stamp_marker`.
 - **`{Position:Off,Cut}` waits for a picture that will cover him**
   (`CoverIsComing` / `StepCoveredExit`, `MediaPresentationSystem.Stage.cs`).
   Cut on the tag he vanished two frames before the clip had started to ease

@@ -255,7 +255,7 @@ public class CardEntryAnimator : MonoBehaviour
 
     private static bool IsLaterSideCard(ContentCardType t) =>
         t == ContentCardType.Compare || t == ContentCardType.Document || t == ContentCardType.Timeline ||
-        t == ContentCardType.Map;
+        t == ContentCardType.Map || t == ContentCardType.Facts;
 
     private static ContentCardType SiblingOf(ContentCardType t) =>
         t == ContentCardType.Document ? ContentCardType.Excerpt : ContentCardType.Stat;

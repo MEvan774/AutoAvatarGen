@@ -377,12 +377,56 @@ public partial class MediaPresentationSystem : MonoBehaviour
         if (contentZoneController != null)
             next = Mathf.Min(next, contentZoneController.NextCardTime(now));
         if (pop != null) next = Mathf.Min(next, pop.NextDue(now));   // a {Pop:} stops the picture
+        if (EndScreenTime > now) next = Mathf.Min(next, EndScreenTime);   // the end screen cuts the whole frame
         // An arrival from off stage that starts early: he is placed against
         // the frame at rest, so the drift is home by the START of his move.
         if (positionMarkers != null)
             for (int i = lastTriggeredPositionMarker + 1; i < positionMarkers.Count; i++)
                 if (positionMarkers[i].led && positionMarkers[i].startTime > now && positionMarkers[i].startTime < next)
                     next = positionMarkers[i].startTime;
+        return next;
+    }
+
+    /// <summary>
+    /// The voice time of the next scripted thing after <paramref name="now"/>
+    /// that takes the whole frame — what the standing chapter label is off the
+    /// frame under (<see cref="ChapterTitles.LabelBlockers"/>): a picture or
+    /// clip, a {Black}, a transition, a full-screen card, a {Pop}, the {Echo},
+    /// an extreme close-up, a close stance or a handover. +∞ when none is left.
+    /// The label only comes back onto a frame that this leaves free for a
+    /// while. Every {Image:} / {Video:} counts, the side slot's too (whether
+    /// one has the frame is only known when it shows): that can keep the
+    /// label away a little longer, never put it under a picture.
+    /// Reads the parsed lists only.
+    /// </summary>
+    public float NextFrameTaker(float now)
+    {
+        float next = float.PositiveInfinity;
+        if (zoomMarkers != null)
+            foreach (ZoomMarkerData z in zoomMarkers)
+                if (z.zoomType == ZoomType.ExtremeIn && z.triggerTime > now && z.triggerTime < next) next = z.triggerTime;
+        if (mediaMarkers != null)
+            foreach (MediaMarkerData m in mediaMarkers)
+                if (!m.endsMedia && m.triggerTime > now && m.triggerTime < next) next = m.triggerTime;
+        if (blackPanelMarkers != null)
+            foreach (BlackPanelMarkerData b in blackPanelMarkers)
+                if (!b.endsPanel && b.triggerTime > now && b.triggerTime < next) next = b.triggerTime;
+        if (transitionMarkers != null)
+            foreach (TransitionMarkerData t in transitionMarkers)
+                if (t.triggerTime > now && t.triggerTime < next) next = t.triggerTime;
+        if (contentZoneController != null)
+            next = Mathf.Min(next, contentZoneController.NextFeatureCardTime(now));
+        if (pop != null) next = Mathf.Min(next, pop.NextDue(now));
+        if (echo != null) next = Mathf.Min(next, echo.NextDue(now));
+        if (EndScreenTime > now) next = Mathf.Min(next, EndScreenTime);
+        if (positionMarkers != null)
+            for (int i = lastTriggeredPositionMarker + 1; i < positionMarkers.Count; i++)
+            {
+                PositionMarkerData p = positionMarkers[i];
+                if (!p.over && !MugsTech.Stage.StageMath.IsClose(p.position)) continue;
+                float t = p.led ? p.startTime : p.triggerTime;
+                if (t > now && t < next) next = t;
+            }
         return next;
     }
 
@@ -478,6 +522,7 @@ public partial class MediaPresentationSystem : MonoBehaviour
 
     public bool HasActiveTrailingVisual =>
         MugsTech.Background.TakeLoudness.InEndTail
+        || EndScreenHoldsTheTake
         || isShowingMedia
         || IsPopShowing
         || (blackPanelController != null && blackPanelController.IsShowing)
@@ -940,6 +985,12 @@ public partial class MediaPresentationSystem : MonoBehaviour
         Debug.Log($"[MediaPresentation] Loaded script ({scriptWithMarkers.Length} chars). " +
                   $"Contains '{{Black': {scriptWithMarkers.Contains("{Black")}\n---\n{preview}\n---");
 
+        // {EndScreen:N} — the script's last tag. Read and taken out before
+        // anything else: the bed planned just below has to cover its seconds,
+        // and the loudness measurement is built with them
+        // (MediaPresentationSystem.EndScreen.cs). No tag: nothing changes.
+        scriptWithMarkers = ParseEndScreen(scriptWithMarkers, audio);
+
         // Folder-mode background music: the assembled voice length is known
         // right here, so kick off the playlist planning + preload NOW — it
         // decodes and loudness-measures tracks while the parsers and image
@@ -988,6 +1039,12 @@ public partial class MediaPresentationSystem : MonoBehaviour
         if (pop != null) Destroy(pop.gameObject);
         pop = MugsTech.Stage.PopOverlay.Create(this, voiceAudio, popResult);
 
+        // {Point:"phrase"} / {Point:x,y[,Circle]} … {Point:End} — the pointer on
+        // the picture that is up. Parsed and stripped here too (…Point.cs).
+        var pointResult = MugsTech.Stage.StageTags.ParsePoints(scriptAfterTimestamps, audio.length);
+        scriptAfterTimestamps = pointResult.Script;
+        BeginPointRun(pointResult);
+
         // Captions in the gaps (main-menu switch): the stitched take's words,
         // timed by SegmentSequencer the way its T= stamps are.
         if (captions != null) Destroy(captions.gameObject);
@@ -1006,6 +1063,7 @@ public partial class MediaPresentationSystem : MonoBehaviour
         // On-screen chapter titles (main-menu switch; null when off or with a
         // single {Timestamp}). Reads the markers — never changes what they record.
         if (chapterTitles != null) Destroy(chapterTitles.gameObject);
+        ChapterTitles.LabelReport.Reset();
         chapterTitles = ChapterTitleController.Create(this, voiceAudio, timestampMarkers, transitionMarkers);
 
         // Parse standalone {Mood:X} markers (transition-claimed ones already gone).
@@ -1117,6 +1175,8 @@ public partial class MediaPresentationSystem : MonoBehaviour
         StartCoroutine(TrackTransitionsByTime());
         StartCoroutine(TrackMoodByTime());
         StartCoroutine(TrackTimestampsByTime());
+        StartCoroutine(TrackPointsByTime());
+        StartCoroutine(TrackEndScreen());
 
         if (contentZoneController != null)
             StartCoroutine(contentZoneController.TrackCardsByTime());
@@ -2695,6 +2755,7 @@ public partial class MediaPresentationSystem : MonoBehaviour
         {
             preloadedImages[mediaName] = tex;
             NotePreloadedShot(mediaName, tex);   // (an X post's own bounds, measured before the take)
+            NotePreloadedMarks(mediaName, diskPath, tex);   // (its marks file, when one lies beside it)
         }
     }
 

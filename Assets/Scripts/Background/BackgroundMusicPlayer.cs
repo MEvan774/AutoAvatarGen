@@ -209,7 +209,12 @@ namespace MugsTech.Background
             Debug.Log($"[BgMusic] Folder mode: planning a playlist from '{folderPath}' " +
                       $"to cover {voiceLength:F1}s of voice (duck {duckVolume:F2}, " +
                       $"target {TargetLufs:F0} LUFS).");
-            preloadCoroutine = StartCoroutine(PreloadFolderPlaylist(voiceLength));
+            // An {EndScreen} keeps the take open after the voice: the bed has to
+            // last through it (0 s without one — the plan is what it always was).
+            float endScreen = MugsTech.Stage.EndScreenPlan.Seconds;
+            if (endScreen > 0f)
+                Debug.Log($"[BgMusic] …and {endScreen:0.##}s of end screen after it.");
+            preloadCoroutine = StartCoroutine(PreloadFolderPlaylist(voiceLength + endScreen));
         }
 
         // -------------------------------------------------------------------
@@ -661,16 +666,46 @@ namespace MugsTech.Background
             if (!voicePlaying)
             {
                 // A voice that ran to its end: finish the bed's fade after it.
+                // With an {EndScreen} the bed plays THROUGH it and makes that
+                // fade at its end (MugsTech.Stage.EndScreenMath): the seconds
+                // "since the last word" only start to count there, and the
+                // playlist carries on over a track's end meanwhile. With none
+                // (0 s) every line below does exactly what it did.
+                float endScreen = MugsTech.Stage.EndScreenPlan.Seconds;
                 if (wasVoicePlaying && !tailDone && lastVoiceTime >= Mathf.Min(lastWord, voiceLen) - 0.1f
-                    && source.isPlaying && folderPlaylist.Count > 0)
+                    && (source.isPlaying || endScreen > 0f) && folderPlaylist.Count > 0)
                 {
                     if (float.IsNaN(voiceStoppedAt)) voiceStoppedAt = Time.unscaledTime;
                     float since = Mathf.Max(0f, voiceLen - lastWord) + (Time.unscaledTime - voiceStoppedAt);
-                    FolderTrack t = folderPlaylist[folderIndex].Track;
-                    float v = TakeLoudnessMath.BedVolume(duckVolume, t.GainLinear, source.time, t.Duration, since);
-                    if (v > 0f) { source.volume = v; return; }
+                    float sinceForFade = MugsTech.Stage.EndScreenMath.SinceLastWordForFade(since, endScreen);
+                    bool holding = endScreen > 0f && sinceForFade < TakeLoudnessMath.EndFadeSeconds;
+
+                    if (holding && !source.isPlaying)
+                    {
+                        // The track ran out under the end screen: the next one, as under the voice.
+                        int next = folderIndex + 1;
+                        if (next < folderPlaylist.Count)
+                        {
+                            folderIndex = next;
+                            PlaylistEntry entry = folderPlaylist[next];
+                            source.clip   = entry.Track.Clip;
+                            source.time   = 0f;
+                            source.volume = 0f;
+                            source.Play();
+                            Debug.Log($"[BgMusic] Bed {next + 1}/{folderPlaylist.Count} (under the end screen): " +
+                                      $"{entry.Track.FileName}{(entry.IsRepeat ? " (repeat)" : "")}");
+                        }
+                    }
+                    if (source.isPlaying)
+                    {
+                        FolderTrack t = folderPlaylist[folderIndex].Track;
+                        float v = TakeLoudnessMath.BedVolume(duckVolume, t.GainLinear, source.time, t.Duration, sinceForFade);
+                        if (v > 0f || holding) { source.volume = v; return; }
+                    }
+                    else if (holding) return;   // the planned bed is exhausted — silent to the end
                     tailDone = true;
-                    Debug.Log($"[BgMusic] Bed faded out {since:F2}s after the last word.");
+                    Debug.Log($"[BgMusic] Bed faded out {since:F2}s after the last word" +
+                              (endScreen > 0f ? $" ({sinceForFade:F2}s after the end screen's {endScreen:0.##}s)." : "."));
                 }
 
                 // Not started yet, stopped for the recorder's restart, or the

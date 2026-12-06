@@ -157,7 +157,7 @@ namespace MugsTech.Motion
             float next = float.IsNaN(now) ? float.PositiveInfinity : mps.NextCameraStop(now);
             return new Inputs
             {
-                Bare = started && !card && !mps.IsShowingMedia && !busy && !black && !mps.IsPopShowing,
+                Bare = started && !card && !mps.IsShowingMedia && !busy && !black && !mps.IsPopShowing && !mps.IsEndScreenShowing,
                 Hard = black || busy,
                 TimeToStop = next - now,
             };

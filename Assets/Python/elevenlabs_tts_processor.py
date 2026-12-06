@@ -45,6 +45,7 @@ What gets STRIPPED before TTS (never read aloud):
   - {Mood:...}       e.g. {Mood:Tense}  (background mood crossfade: Calm/Energetic/Tense/Playful/Minimal)
   - {Black:...}      e.g. {Black:3}  /  {Black:Start} ... {Black:End}  (fullscreen black panel: timed, or held until the End tag)
   - {Pause:...}      e.g. {Pause:0.8}  (a beat of at least N seconds — Unity widens the gap in the audio at playback; nothing is sent)
+  - {EndScreen:...}  e.g. {EndScreen:15}  (the script's last tag — a closing layout held N seconds after the voice has ended)
   - {Image:...}      e.g. {Image:file,5}  {Image:file,5,Right}  (optional ,Left/,Right side)
   - {Video:...}      e.g. {Video:clip,0}  {Video:clip,Right}    (optional ,Left/,Right side)
   - {Headline:...}   content cards
@@ -123,7 +124,7 @@ _PICTURE_CUT = r'(?:(?:,\s*Push)?,\s*Cut)?'
 
 # The families that take it, and one tag's inside split into the tag without
 # its trailing words and those words (TagCut.SplitTail).
-_CUT_FAMILIES = (r'Headline|Excerpt|Quote|Stat|Logo|BRoll|Compare|Versus|Document|Timeline|Map|Graph|'
+_CUT_FAMILIES = (r'Headline|Excerpt|Quote|Stat|Logo|BRoll|Compare|Versus|Document|Timeline|Map|Graph|Facts|'
                  r'Clipping|Mark|BigMedia|BigText|BigImage|Image|Video|Name|Pop')
 _CUT_TAIL = re.compile(r'^(' + _CUT_FAMILIES + r'):((?:[^{}"\n]|"[^"]*")+?)(,\s*Push)?(,\s*Cut)$', re.DOTALL)
 
@@ -150,6 +151,7 @@ _ALL_MARKERS = re.compile(
        r'|\{Mood:\w+\}'                                     # background mood crossfade
        r'|\{Black:(?:\d+(?:\.\d+)?|Start|On|In|End|Stop|Out|Off)\}'  # black panel markers (timed, or Start/End held pair)
        r'|\{Pause:(?:\d+(?:\.\d+)?|\.\d+)\}'                # {Pause:0.8} — a beat in the voice, laid in by Unity at playback; lockstep with TtsScriptProcessor.cs
+       r'|\{EndScreen:(?:\d+(?:\.\d+)?|\.\d+)\}'            # {EndScreen:15} — the script's last tag: a closing layout for N seconds once the voice has ended; lockstep with TtsScriptProcessor.cs
        r'|\{(?:Image|Video):[^}]+\}'                        # media markers
        # Side cards: the duration slot also accepts the "Start" keyword — the
        # held pair form ({Quote:...,Start}…{Quote:End}), mirroring
@@ -167,12 +169,15 @@ _ALL_MARKERS = re.compile(
        r'|\{Timeline:"[^"]*","[^"]*"(?:,\s*(?:Left|Right|Wide))?' + _CUT + r'\}'  # timeline nodes: date, event (+optional side — or ,Wide for the full-screen horizontal one — on the first); no duration; lockstep with TtsScriptProcessor.cs
        r'|\{Timeline:Span,"[^"]*"' + _CUT + r'\}'                         # the wide timeline's closing bracket and label
        r'|\{Map:"[^"]*","[^"]*","[^"]*","[^"]*",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?' + _CUT + r'\}'  # map cards: region, countries (ISO codes joined with +), caption, source (+optional side); lockstep with TtsScriptProcessor.cs
-       r'|\{(?:Headline|Excerpt|Quote|Stat|Logo|BRoll|Compare|Versus|Document|Timeline|Map|Name|Graph|Clipping|Pop):End' + _CUT + r'\}' # held pair closing edge ({Tag:...,Start}…{Tag:End})
+       r'|\{(?:Headline|Excerpt|Quote|Stat|Logo|BRoll|Compare|Versus|Document|Timeline|Map|Name|Graph|Facts|Clipping|Pop):End' + _CUT + r'\}' # held pair closing edge ({Tag:...,Start}…{Tag:End})
        r'|\{Name:"[^"]*","[^"]*",(?:\d+(?:\.\d+)?|Start)' + _CUT + r'\}'  # {Name:"name","role",duration|Start} — a name label over a full-frame photo or clip; lockstep with TtsScriptProcessor.cs
        r'|\{Graph:"[^"]*","[^"]*","[^"]*",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Bars|Line|Share))?(?:,\s*Cropped)?' + _CUT + r'\}'  # {Graph:"title","label=value;…","source",duration|Start[,Bars|,Line|,Share][,Cropped]}
+       r'|\{Facts:"[^"]*","[^"]*","[^"]*",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?' + _CUT + r'\}'  # {Facts:"title","label=value;…","source",duration|Start[,Left|,Right]} — the fact sheet; lockstep with TtsScriptProcessor.cs
        r'|\{Clipping:"[^"]*","[^"]*","[^"]*"' + _CUT + r'\}'              # one sheet of a press-clipping run (no duration)
        r'|\{Mark:"[^"]*"' + _CUT + r'\}'                                  # {Mark:"phrase"} — the open text card's highlighter moves on
        r'|\{Pop:"[^"]*"' + _CUT + r'\}'                                   # {Pop:"phrase"} — one spoken phrase at a time, centre screen
+       r'|\{Point:(?:"[^"]*"|\d+(?:\.\d+)?,\s*\d+(?:\.\d+)?)(?:,\s*Circle)?\}'  # {Point:"phrase"[,Circle]} / {Point:x,y[,Circle]} — an arrow or a ring at one spot of the picture that is up; lockstep with TtsScriptProcessor.cs
+       r'|\{Point:End\}'                                                # …and what takes it away
        r'|\{BigMedia:[^,}]+(?:,\d+(?:\.\d+)?)?' + _CUT + r'\}'           # big-media feature cards — duration OPTIONAL (the line-by-line logo run {BigMedia:name}…{BigMedia:End}); lockstep with TtsScriptProcessor.cs
        r'|\{BigMedia:Strike,[^,}]+' + _CUT + r'\}'                        # {BigMedia:Strike,name} — crosses out a logo of the open run
        r'|\{BigText:[^,}]+(?:,\d+(?:\.\d+)?)?' + _CUT + r'\}'            # big-text cards — duration OPTIONAL (persistent {BigText:LINE}…{BigText:End} flow); lockstep with TtsScriptProcessor.cs
@@ -653,10 +658,20 @@ def _stamp_marker(marker: str, t: float) -> str:
     if inner.startswith('Pause:'):
         return f"{{{inner},{ts}}}"
 
+    # {EndScreen:15}  →  {EndScreen:15,T=X.XXX} — like {Pause}: the authored seconds
+    # stay, only the time is appended (no D= slot). Lockstep with TtsScriptProcessor.cs.
+    if inner.startswith('EndScreen:'):
+        return f"{{{inner},{ts}}}"
+
+    # {Point:"phrase"} / {Point:62,40,Circle} / {Point:End} — the pointer: only
+    # the time is appended, last. Lockstep with TtsScriptProcessor.cs.
+    if inner.startswith('Point:'):
+        return f"{{{inner},{ts}}}"
+
     # {Headline:End} / {Quote:End} / {Logo:End} / … — the held pair's closing
     # edge ({Tag:...,Start}…{Tag:End}); keep the keyword verbatim (like
     # {Black:End}) so the runtime parser sees the close.
-    if re.match(r'^(?:Headline|Excerpt|Quote|Stat|Logo|BRoll|Compare|Versus|Document|Timeline|Map|Name|Graph|Clipping|Pop):End$', inner):
+    if re.match(r'^(?:Headline|Excerpt|Quote|Stat|Logo|BRoll|Compare|Versus|Document|Timeline|Map|Name|Graph|Facts|Clipping|Pop):End$', inner):
         return f"{{{inner},{ts}}}"
 
     # {Clipping:"headline","phrase","source"} / {Mark:"phrase"} / {Pop:"phrase"}
@@ -734,7 +749,7 @@ def _stamp_marker(marker: str, t: float) -> str:
     # is the held pair form ({Quote:...,Start}…{Quote:End}) and stamps D=0 —
     # the same persistent marker the duration-less BigText flow uses.
     # Lockstep with TtsScriptProcessor.cs.
-    m_card = re.match(r'^(Headline|Excerpt|Quote|Stat|Compare|Versus|Document|Map|Name|Graph):(.*),(\d+(?:\.\d+)?|Start)((?:,\s*(?:bigCenter|Win|Loss|NoArrow|Left|Right|Vs|Equals|Greater|Less|Plus|Or|Arrow|Approx|Times|Allegation|Filing|Ruling|Report|Bars|Line|Share|Cropped|Photo=[^,}"]+)){0,2})$',
+    m_card = re.match(r'^(Headline|Excerpt|Quote|Stat|Compare|Versus|Document|Map|Name|Graph|Facts):(.*),(\d+(?:\.\d+)?|Start)((?:,\s*(?:bigCenter|Win|Loss|NoArrow|Left|Right|Vs|Equals|Greater|Less|Plus|Or|Arrow|Approx|Times|Allegation|Filing|Ruling|Report|Bars|Line|Share|Cropped|Photo=[^,}"]+)){0,2})$',
                       inner, re.DOTALL)
     if m_card:
         suffix = m_card.group(4)

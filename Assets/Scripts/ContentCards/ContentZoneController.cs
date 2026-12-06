@@ -330,6 +330,56 @@ public class ContentZoneController : MonoBehaviour
         return next;
     }
 
+    /// <summary>
+    /// The voice time of the next full-screen card after <paramref name="now"/>
+    /// (+∞ when none): the standing chapter label is off the frame under one,
+    /// and only comes back onto a frame that stays free for a while.
+    /// </summary>
+    public float NextFeatureCardTime(float now)
+    {
+        float next = float.PositiveInfinity;
+        if (timeline == null) return next;
+        foreach (ContentCardEvent e in timeline)
+            if (!e.dismissesCard && !e.isMark && IsFeatureCard(e.cardType) && e.triggerTime > now && e.triggerTime < next)
+                next = e.triggerTime;
+        return next;
+    }
+
+    /// <summary>The {BigImage} that is up (not one that is on its way out), or null: a {Point} goes on it.</summary>
+    public BigImageCard ActiveBigImage => activeCard is BigImageCard big && !big.IsHiding ? big : null;
+
+    /// <summary>
+    /// The {Mark:…} tags written from voice time <paramref name="from"/> to
+    /// <paramref name="until"/>, in the order they are spoken — up to the
+    /// first tag that opens a card (a card ends the picture, and takes the
+    /// marks after it). <paramref name="opening"/>: the card that IS the
+    /// picture (a {BigImage}), which doesn't count as one. Read by a picture
+    /// that came with a marks file, to plan where its page goes
+    /// (MugsTech.Stage.PageRoute); reads the parsed list only.
+    /// </summary>
+    public List<ContentCardEvent> MarksAhead(float from, float until, ContentCardEvent opening)
+    {
+        return MarksAhead(timeline, from, until, opening);
+    }
+
+    public static List<ContentCardEvent> MarksAhead(IList<ContentCardEvent> timeline, float from, float until, ContentCardEvent opening)
+    {
+        var marks = new List<ContentCardEvent>();
+        if (timeline == null) return marks;
+
+        float cardOpens = float.PositiveInfinity;
+        foreach (ContentCardEvent e in timeline)
+        {
+            if (e == null || e == opening || e.isMark || e.dismissesCard || e.strikesLogo) continue;
+            if (e.triggerTime > from && e.triggerTime < cardOpens) cardOpens = e.triggerTime;
+        }
+        foreach (ContentCardEvent e in timeline)
+            if (e != null && e.isMark && e.triggerTime >= from && e.triggerTime <= until && e.triggerTime < cardOpens)
+                marks.Add(e);
+        marks.Sort((a, b) => a.triggerTime != b.triggerTime ? a.triggerTime.CompareTo(b.triggerTime) : a.sourceIndex.CompareTo(b.sourceIndex));
+        return marks;
+    }
+
     void Awake()
     {
         // Make sure a CardEntryAnimator exists in the scene before any card
@@ -1141,7 +1191,16 @@ public class ContentZoneController : MonoBehaviour
         string phrase = evt.primaryText ?? "";
         if (!(activeCard is IMarkable markable) || (activeCard is ClippingCard c && c.IsClosing))
         {
-            Debug.LogWarning($"[Card] t={t:F2}s {{Mark:\"{Shorten(phrase)}\"}} fired with no Document, Excerpt or Clipping open — ignored.");
+            // No text card: a picture that has the frame and came with a marks
+            // file takes it — a {BigImage}, or the full-frame {Image:} on the
+            // media slot (MugsTech.Stage.MarkSidecar). Neither: as it always was.
+            string hint = null;
+            bool taken = activeCard is BigImageCard big
+                ? big.MarkPicture(phrase, t, out hint)
+                : mediaPresentationSystem != null && mediaPresentationSystem.MarkPicture(phrase, t, out hint);
+            if (taken) return;
+            Debug.LogWarning($"[Card] t={t:F2}s {{Mark:\"{Shorten(phrase)}\"}} fired with no Document, Excerpt or Clipping open — ignored." +
+                             (hint != null ? $" ({hint}.)" : ""));
             return;
         }
         switch (markable.AddMark(phrase))
@@ -1445,6 +1504,7 @@ public class ContentZoneController : MonoBehaviour
             case ContentCardType.Clipping: activeCard = cardObj.AddComponent<ClippingCard>(); break;
             case ContentCardType.TimelineWide: activeCard = cardObj.AddComponent<TimelineWideCard>(); break;
             case ContentCardType.Graph: activeCard = cardObj.AddComponent<GraphCard>(); break;
+            case ContentCardType.Facts: activeCard = cardObj.AddComponent<FactsCard>(); break;
             default:
                 Debug.LogWarning($"Unknown card type: {evt.cardType}");
                 Destroy(cardObj);
@@ -1590,7 +1650,8 @@ public class ContentZoneController : MonoBehaviour
     // appear — "[Card] t=12.40s Compare shown (side=Left)" — which the MugsTech
     // render report reads from Player.log. The older cards keep their own lines.
     static readonly HashSet<ContentCardType> s_LoggedShown = new HashSet<ContentCardType>
-        { ContentCardType.Compare, ContentCardType.Versus, ContentCardType.Document, ContentCardType.Timeline, ContentCardType.Map };
+        { ContentCardType.Compare, ContentCardType.Versus, ContentCardType.Document, ContentCardType.Timeline, ContentCardType.Map,
+          ContentCardType.Facts };
 
     // ---- ",Cut" (MugsTech.Style.TagCut) ------------------------------------------
 
@@ -1727,6 +1788,9 @@ public class ContentZoneController : MonoBehaviour
     /// pop-out). Does NOT touch the future timeline — later cards still fire.
     /// </summary>
     public void ClearForTransition() => ClearZone("a transition");
+
+    /// <summary>The end screen takes the frame: the card that is up and everything queued go on this frame, like a transition's clear.</summary>
+    public void ClearForEndScreen() => ClearZone("the end screen");
 
     private void ClearZone(string by)
     {

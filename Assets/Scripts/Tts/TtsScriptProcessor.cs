@@ -95,6 +95,9 @@ namespace MugsTech.Tts
             // is unchanged); the silence is laid in at playback by
             // SegmentSequencer / PauseInserter, never by the request.
             @"|\{Pause:(?:\d+(?:\.\d+)?|\.\d+)\}" +
+            // {EndScreen:15} — the script's last tag: a closing layout for that
+            // many seconds once the voice has ended.
+            @"|\{EndScreen:(?:\d+(?:\.\d+)?|\.\d+)\}" +
             @"|\{(?:Image|Video):[^}]+\}" +
             // Side cards: the duration slot also accepts the "Start" keyword —
             // the held pair form ({Quote:...,Start}…{Quote:End}), mirroring
@@ -122,17 +125,23 @@ namespace MugsTech.Tts
             @"|\{Timeline:Span,""[^""]*""" + CutWord + @"\}" +
             // {Map:"region","countries","caption","source",duration|Start[,Left|,Right]}
             @"|\{Map:""[^""]*"",""[^""]*"",""[^""]*"",""[^""]*"",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?" + CutWord + @"\}" +
-            @"|\{(?:Headline|Excerpt|Quote|Stat|Logo|BRoll|Compare|Versus|Document|Timeline|Map|Name|Graph|Clipping|Pop):End" + CutWord + @"\}" +
+            @"|\{(?:Headline|Excerpt|Quote|Stat|Logo|BRoll|Compare|Versus|Document|Timeline|Map|Name|Graph|Facts|Clipping|Pop):End" + CutWord + @"\}" +
             // {Name:"name","role",duration|Start} — a name label over a full-frame photo or clip
             @"|\{Name:""[^""]*"",""[^""]*"",(?:\d+(?:\.\d+)?|Start)" + CutWord + @"\}" +
             // {Graph:"title","label=value;…","source",duration|Start[,Bars|,Line|,Share][,Cropped]}
             @"|\{Graph:""[^""]*"",""[^""]*"",""[^""]*"",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Bars|Line|Share))?(?:,\s*Cropped)?" + CutWord + @"\}" +
+            // {Facts:"title","label=value;…","source",duration|Start[,Left|,Right]} — the fact sheet
+            @"|\{Facts:""[^""]*"",""[^""]*"",""[^""]*"",(?:\d+(?:\.\d+)?|Start)(?:,\s*(?:Left|Right))?" + CutWord + @"\}" +
             // {Clipping:"headline","phrase","source"} — one sheet of a press-clipping run (no duration)
             @"|\{Clipping:""[^""]*"",""[^""]*"",""[^""]*""" + CutWord + @"\}" +
             // {Mark:"phrase"} — the highlighter of the open text card moves on (no duration, no End)
             @"|\{Mark:""[^""]*""" + CutWord + @"\}" +
             // {Pop:"phrase"} — one spoken phrase at a time, centre screen (closed by {Pop:End})
             @"|\{Pop:""[^""]*""" + CutWord + @"\}" +
+            // {Point:"phrase"[,Circle]} / {Point:x,y[,Circle]} / {Point:End} — an arrow or a ring at one
+            // spot of the picture that is up (no duration; it takes its cut from its picture)
+            @"|\{Point:(?:""[^""]*""|\d+(?:\.\d+)?,\s*\d+(?:\.\d+)?)(?:,\s*Circle)?\}" +
+            @"|\{Point:End\}" +
             // BigMedia's duration is OPTIONAL — duration-less is the line-by-line
             // logo run ({BigMedia:name}…{BigMedia:End}), and {BigMedia:Strike,name}
             // crosses out a logo already in it. ({BigMedia:Strike,4} is still a
@@ -541,10 +550,21 @@ namespace MugsTech.Tts
             if (innerCurly.StartsWith("Pause:", System.StringComparison.Ordinal))
                 return "{" + innerCurly + "," + ts + "}";
 
+            // {EndScreen:15} -> {EndScreen:15,T=X.XXX} — like {Pause}: the
+            // authored seconds stay, only the time is appended (no D= slot).
+            if (innerCurly.StartsWith("EndScreen:", System.StringComparison.Ordinal))
+                return "{" + innerCurly + "," + ts + "}";
+
+            // {Point:"phrase"} / {Point:62,40,Circle} / {Point:End} — the pointer:
+            // only the time is appended, last (no D= slot, so
+            // TagOnlyRetimer.Unstamp gives back the authored tag unchanged).
+            if (innerCurly.StartsWith("Point:", System.StringComparison.Ordinal))
+                return "{" + innerCurly + "," + ts + "}";
+
             // {Headline:End} / {Quote:End} / {Logo:End} / … — the held pair's
             // closing edge ({Tag:...,Start}…{Tag:End}); keep the keyword
             // verbatim (like {Black:End}) so the runtime parser sees the close.
-            if (Regex.IsMatch(innerCurly, @"^(?:Headline|Excerpt|Quote|Stat|Logo|BRoll|Compare|Versus|Document|Timeline|Map|Name|Graph|Clipping|Pop):End$"))
+            if (Regex.IsMatch(innerCurly, @"^(?:Headline|Excerpt|Quote|Stat|Logo|BRoll|Compare|Versus|Document|Timeline|Map|Name|Graph|Facts|Clipping|Pop):End$"))
                 return "{" + innerCurly + "," + ts + "}";
 
             // {Clipping:"headline","phrase","source"} / {Mark:"phrase"} / {Pop:"phrase"}
@@ -641,7 +661,7 @@ namespace MugsTech.Tts
             // ({Quote:...,Start}…{Quote:End}) and stamps D=0 — the same
             // persistent marker the duration-less BigText flow uses.
             Match mCard = Regex.Match(innerCurly,
-                @"^(Headline|Excerpt|Quote|Stat|Compare|Versus|Document|Map|Name|Graph):(.*),(\d+(?:\.\d+)?|Start)((?:,\s*(?:bigCenter|Win|Loss|NoArrow|Left|Right|Vs|Equals|Greater|Less|Plus|Or|Arrow|Approx|Times|Allegation|Filing|Ruling|Report|Bars|Line|Share|Cropped|Photo=[^,}""]+)){0,2})$",
+                @"^(Headline|Excerpt|Quote|Stat|Compare|Versus|Document|Map|Name|Graph|Facts):(.*),(\d+(?:\.\d+)?|Start)((?:,\s*(?:bigCenter|Win|Loss|NoArrow|Left|Right|Vs|Equals|Greater|Less|Plus|Or|Arrow|Approx|Times|Allegation|Filing|Ruling|Report|Bars|Line|Share|Cropped|Photo=[^,}""]+)){0,2})$",
                 RegexOptions.Singleline);
             if (mCard.Success)
             {

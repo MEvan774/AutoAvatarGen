@@ -22,7 +22,9 @@ public enum ContentCardType
     // The evidence-first stage (2026-11). All three are fullscreen feature cards.
     Clipping,       // {Clipping:"headline","phrase","source"} … {Clipping:End} — a pile of press clippings
     TimelineWide,   // {Timeline:"date","event",Wide} — the horizontal, full-screen timeline
-    Graph           // {Graph:"title","label=value;…","source",duration|Start[,Bars|,Line|,Share][,Cropped]}
+    Graph,          // {Graph:"title","label=value;…","source",duration|Start[,Bars|,Line|,Share][,Cropped]}
+    // The fact sheet (2026-12): a SIDE card — a title over two to five label-and-value rows.
+    Facts           // {Facts:"title","label=value;…","source",duration|Start[,Left|,Right]}
 }
 
 // The Document card's stamp, picked by an optional ",Allegation" / ",Filing" /
@@ -94,6 +96,7 @@ public class ContentCardEvent
     //   Document:  primaryText=passage, secondaryText=highlighted phrase, tertiaryText=source
     //   Timeline:  primaryText=date, secondaryText=event (one node; the first opens the card)
     //   Map:       fields=region, countries, caption, source (primaryText=caption)
+    //   Facts:     fields=title, rows ("Label=Value;…"), source (primaryText=title)
     public string primaryText;
     public string secondaryText;
     public string tertiaryText;

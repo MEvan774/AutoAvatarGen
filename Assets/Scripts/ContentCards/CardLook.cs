@@ -37,6 +37,11 @@ public static class CardLook
     /// <summary>A box, bar or pill with corner <paramref name="radius"/> — square in the paint look.</summary>
     public static Sprite Shape(int radius) => StyleSpriteFactory.GetRoundedRect(Style.CornerRadius(radius));
 
+    /// <summary>A box's corner radius in px — 0 where shapes are square.</summary>
+    public static int Corner(int classic) => Style.CornerRadius(classic);
+    /// <summary>The width of a frame drawn round something — the style's own outline where it has one.</summary>
+    public static float Line(float classic) => Style.OutlineOr(classic);
+
     // ---- The layer under a full-screen card ---------------------------------------------
 
     /// <summary>The layer's colour before it is up (alpha 0): Classic's black dim, or the page.</summary>

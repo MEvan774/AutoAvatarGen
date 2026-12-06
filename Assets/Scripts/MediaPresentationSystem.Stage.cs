@@ -348,6 +348,7 @@ public partial class MediaPresentationSystem
         stageIgnoredZooms = 0;
         StageReport.Last = null;
         PresenterHolds.Reset();
+        PictureMarkLog.Reset();
         pendingStage = default;
         coveredExit = default;
         coveredExitCount = 0;
@@ -1819,7 +1820,14 @@ public partial class MediaPresentationSystem
             else mediaCoverUv = MediaMotionMath.CoverUv(aspect, slotW / slotH);
             if (mediaMotion == MediaMotion.None && isImage && mediaPushes) mediaMotion = MediaMotion.PushIn;
         }
+        // A picture that came with a marks file: its layer and — when it
+        // scrolls and marks are written for it — its route (…Marks.cs).
+        BeginMediaMarks(marker, tex);
+        if (mediaRoute != null)      // (the log line below: it no longer goes from its top to its bottom)
+            shown = (kind == MediaMotionMath.ShotKind.Article ? "an article" : kind == MediaMotionMath.ShotKind.Post ? "a tall post" : "a page") +
+                    ": from its top, to each of its marks";
         ApplyMediaMotion();
+        StepMediaMarks();
 
         // A screenshot's thin outline, in a Video style that draws one: an
         // article anywhere; a post where the display is the post's own rectangle.
@@ -1916,7 +1924,15 @@ public partial class MediaPresentationSystem
     void StepMediaMotion(float dt)
     {
         mediaMotionClock += Mathf.Max(0f, dt);
+        // (Only a picture with marks, a route or a pointer on it: nothing for any other.)
+        bool overlays = MediaMarksUp || mediaRoute != null || MediaPointerUp;
+        if (overlays) AdvanceMediaOverlays(dt);
         if (mediaMotion != MediaMotion.None) ApplyMediaMotion();
+        if (overlays)
+        {
+            StepMediaMarks();                        // its marks, for the window it shows now
+            StepMediaPointer();                      // …and its pointer
+        }
     }
 
     void ApplyMediaMotion()
@@ -1938,19 +1954,24 @@ public partial class MediaPresentationSystem
                     MediaMotionMath.PushScaleAt(mediaMotionClock, mediaMotionDuration, MediaMotionMath.PostPushInMax);
                 break;
             }
+            // (A page that has marks written for it goes to each mark instead
+            // of from its top to its bottom on its own clock: mediaRoute.)
             case MediaMotion.PostScroll:
-                mediaDisplay.uvRect = MediaMotionMath.PostScrollUv(mediaPost,
-                    Paged(MediaMotionMath.PostScrollProgress(mediaMotionClock, mediaMotionDuration, mediaPost.TravelFrames),
-                          mediaPost.TravelFrames));
+                mediaDisplay.uvRect = MediaMotionMath.PostScrollUv(mediaPost, mediaRoute != null
+                    ? MediaRouteProgress(mediaPost.TravelFrames)
+                    : Paged(MediaMotionMath.PostScrollProgress(mediaMotionClock, mediaMotionDuration, mediaPost.TravelFrames),
+                            mediaPost.TravelFrames));
                 break;
             case MediaMotion.ArticleScroll:
-                mediaDisplay.uvRect = MediaMotionMath.ScrollUv(mediaVisibleShare,
-                    Paged(MediaMotionMath.ArticleScrollProgress(mediaMotionClock, mediaPageTravel), mediaPageTravel));
+                mediaDisplay.uvRect = MediaMotionMath.ScrollUv(mediaVisibleShare, mediaRoute != null
+                    ? MediaRouteProgress(mediaPageTravel)
+                    : Paged(MediaMotionMath.ArticleScrollProgress(mediaMotionClock, mediaPageTravel), mediaPageTravel));
                 break;
             case MediaMotion.Scroll:
-                mediaDisplay.uvRect = MediaMotionMath.ScrollUv(mediaVisibleShare,
-                    Paged(MediaMotionMath.ScrollProgress(mediaMotionClock, mediaMotionDuration, mediaVisibleShare),
-                          MediaMotionMath.PageTravelFrames(mediaVisibleShare)));
+                mediaDisplay.uvRect = MediaMotionMath.ScrollUv(mediaVisibleShare, mediaRoute != null
+                    ? MediaRouteProgress(MediaMotionMath.PageTravelFrames(mediaVisibleShare))
+                    : Paged(MediaMotionMath.ScrollProgress(mediaMotionClock, mediaMotionDuration, mediaVisibleShare),
+                            MediaMotionMath.PageTravelFrames(mediaVisibleShare)));
                 break;
             default:
                 mediaDisplay.uvRect = mediaCoverUv;
@@ -2014,6 +2035,7 @@ public partial class MediaPresentationSystem
         mediaShownKind = MediaMotionMath.ShotKind.Photo;
         MediaDisplayShadow.CutoutShownWhole = null;
         SetMediaOutline(false);
+        EndMediaMarks();
         if (mediaDisplay == null) return;
 
         EndPostScale();
